@@ -38,6 +38,31 @@ function valueOf(row: ExcelJS.Row, headers: Map<string, number>, name: string): 
   return String(cell.text || cell.value || "").trim();
 }
 
+function detectBrand(raw: string): string | undefined {
+  const t = raw.toLowerCase();
+  if (/windows|win(?:dows)? server|sql server|microsoft office/.test(t)) return "Microsoft";
+  if (/creative cloud|photoshop|acrobat pro/.test(t)) return "Adobe";
+  if (/autocad|revit|inventor|3ds max/.test(t)) return "Autodesk";
+  const known = [
+    "Western Digital", "WatchGuard", "Fuji Xerox", "Cool Storm", "SK hynix",
+    "Dell", "HPE", "HP", "Lenovo", "ASUS", "Acer", "MSI", "IBM", "EMC",
+    "NetApp", "Cisco", "APC", "D-Link", "Fujitsu", "Samsung", "Seagate",
+    "Hiksemi", "Lexar", "Kingston", "Crucial", "Micron", "Hynix", "Broadcom",
+    "Leadtek", "Star", "NVIDIA", "Intel", "AMD", "Microsoft", "Autodesk",
+    "Adobe", "Corel", "SketchUp", "VMware", "Veeam", "V-Color", "Apacer",
+    "Toshiba", "Kioxia", "SanDisk", "Transcend"
+  ].sort((a, b) => b.length - a.length);
+  for (const brand of known) {
+    const escaped = brand.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\function resolveCategory(raw: string, suggested: string): string {");
+    if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(raw)) {
+      if (brand === "HP" && /\\bHPE\\b/i.test(raw)) continue;
+      if (brand === "Hynix") return "SK hynix";
+      return brand;
+    }
+  }
+  return undefined;
+}
+
 function resolveCategory(raw: string, suggested: string): string {
   const t = normalize(raw);
   // Ưu tiên bản chất sản phẩm, không ưu tiên thiết bị tương thích/được dùng cho máy chủ.
@@ -100,7 +125,7 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
       description: raw,
       category,
       productType: valueOf(row, headers, "Loai_san_pham_chuan") || "Sản phẩm khác",
-      brand: valueOf(row, headers, "Thuong_hieu") || undefined,
+      brand: valueOf(row, headers, "Thuong_hieu") || detectBrand(raw),
       model: valueOf(row, headers, "Model_trich_xuat") || undefined,
       partNumber: pn,
       condition: "Mới 100%",
@@ -218,7 +243,7 @@ async function main() {
             where: { id: productId },
             data: {
               name: product.name, category_id: categoryId, brand_id: brandId,
-              model: product.model ?? null, description: product.description,
+              ...(product.model ? { model: product.model } : {}), description: product.description,
               short_description: product.name.slice(0, 490), status: "ACTIVE",
               updated_at: new Date()
             }
