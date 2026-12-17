@@ -118,9 +118,15 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
 
     const rawPn = valueOf(row, headers, "Part_Number_Ma_hang");
     const pnCandidate = rawPn && rawPn !== "—" ? rawPn.replace(/[.,;]+$/, "").trim().slice(0, 200) : "";
+    // Nếu ô P/N chỉ chứa tiền tố mã NVIDIA (ví dụ 900-2G133),
+    // ưu tiên lấy mã đầy đủ trong mô tả gốc nếu có.
+    const fullPnFromDescription = raw.match(/\b(900-[A-Z0-9]{5}-[A-Z0-9]{4}-[A-Z0-9]{3})\b/i)?.[1];
+    const resolvedPn = /^900-[A-Z0-9]{5}$/i.test(pnCandidate) && fullPnFromDescription
+      ? fullPnFromDescription
+      : pnCandidate;
     // Các chuỗi này là chuẩn RAM/socket/tốc độ, không phải mã Part Number.
-    const looksLikeSpecification = /^(?:DDR[3-5](?:[- ]?\d{3,5})?|PC[2345]-\d{4,6}|FC-LGA\d+[A-Z]?|LGA\d{3,4}|SOCKET\s*\w+)$/i.test(pnCandidate);
-    const pn = pnCandidate && !looksLikeSpecification ? pnCandidate : undefined;
+    const looksLikeSpecification = /^(?:DDR[3-5](?:[- ]?\d{3,5})?|PC[2345]-\d{4,6}|FC-LGA\d+[A-Z]?|LGA\d{3,4}|SOCKET\s*\w+)$/i.test(resolvedPn);
+    const pn = resolvedPn && !looksLikeSpecification ? resolvedPn : undefined;
     const sourceNo = Number(valueOf(row, headers, "STT_goc")) || rowNo;
     products.push({
       sourceRow: rowNo,
@@ -235,11 +241,11 @@ async function main() {
     // Hai sản phẩm khác nhau có thể cùng/nhầm P/N trong dữ liệu nguồn.
     const productId = existingBySku?.product_id ?? existingByName?.id ?? null;
 
-    const pnKey = product.partNumber?.toUpperCase();
+    const pnKey = product.partNumber ? normalize(product.partNumber).replace(/\s+/g, "") : "";
     const duplicatePnRow = pnKey ? seenPns.get(pnKey) : undefined;
     if (pnKey && duplicatePnRow !== undefined) {
       skippedDuplicatePn++;
-      console.warn(`P/N trùng (vẫn giữ sản phẩm): dòng Excel ${product.sourceRow} trùng dòng ${duplicatePnRow}: ${product.partNumber}`);
+      console.warn(`P/N đầy đủ bị trùng (vẫn giữ sản phẩm): dòng Excel ${product.sourceRow} trùng dòng ${duplicatePnRow}: ${product.partNumber}`);
     }
 
     try {
@@ -304,8 +310,9 @@ async function main() {
         return item;
       }, { maxWait: 10000, timeout: 30000 });
       if (productId) updated++; else created++;
-      if (product.partNumber && !seenPns.has(product.partNumber.toUpperCase())) {
-        seenPns.set(product.partNumber.toUpperCase(), product.sourceRow);
+      const normalizedPn = product.partNumber ? normalize(product.partNumber).replace(/\s+/g, "") : "";
+      if (normalizedPn && !seenPns.has(normalizedPn)) {
+        seenPns.set(normalizedPn, product.sourceRow);
       }
     } catch (error) {
       failures.push(`Dòng ${product.sourceRow} | ${product.name}: ${error instanceof Error ? error.message : String(error)}`);
