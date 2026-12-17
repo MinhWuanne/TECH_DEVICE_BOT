@@ -54,8 +54,8 @@ function detectBrand(raw: string): string | undefined {
   ].sort((a, b) => b.length - a.length);
   const normalizedRaw = ` ${normalize(raw)} `;
   for (const brand of known) {
-    const normalizedBrand = ` ${normalize(brand)} `;
-    if (normalizedRaw.includes(normalizedBrand)) {
+    const normalizedBrand = normalize(brand);
+    if (normalize(raw).includes(normalizedBrand)) {
       if (brand === "HP" && normalizedRaw.includes(" hpe ")) continue;
       if (brand === "Hynix") return "SK hynix";
       return brand;
