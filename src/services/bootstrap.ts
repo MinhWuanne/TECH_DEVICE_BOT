@@ -16,9 +16,7 @@ export async function bootstrapDatabase() {
     { name: "Warehouse", code: "WAREHOUSE", description: "Quản lý tồn kho" }
   ];
   for (const role of roles) await prisma.admin_roles.upsert({
-    where: { code: role.code },
-    update: { name: role.name, description: role.description },
-    create: role
+    where: { code: role.code }, update: { name: role.name, description: role.description }, create: role
   });
 
   await prisma.warehouses.upsert({
@@ -27,12 +25,11 @@ export async function bootstrapDatabase() {
     create: { code: env.defaultWarehouseCode, name: env.defaultWarehouseName, is_active: true }
   });
 
-  if (await prisma.categories.count() === 0) {
-    for (const [index, name] of defaultCategories.entries()) {
-      await prisma.categories.create({
-        data: { name, slug: `${slugify(name)}-${index + 1}`, sort_order: index * 10, is_active: true }
-      });
-    }
+  for (const [index, name] of defaultCategories.entries()) {
+    const exists = await prisma.categories.findFirst({ where: { name } });
+    if (!exists) await prisma.categories.create({
+      data: { name, slug: `${slugify(name)}-${index + 1}`, sort_order: 100 + index * 10, is_active: true }
+    });
   }
 
   const superAdminRole = await prisma.admin_roles.findUniqueOrThrow({ where: { code: "SUPER_ADMIN" } });
