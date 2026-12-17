@@ -273,7 +273,7 @@ async function main() {
       data: {
         name: p.name,
         slug: `${slugify(p.name).slice(0, 300)}-r${p.sourceRow}`.slice(0, 350),
-        category_id: categoryId,
+        category_id: categoryMap.get(p.category)!,
         brand_id: p.brand ? brandMap.get(p.brand) ?? null : null,
         unit_id: unit.id,
         model: p.model ?? null,
