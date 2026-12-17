@@ -12,10 +12,11 @@ Backend quản lý danh mục thiết bị công nghệ và hai Telegram Bot dù
 - Nhập, xuất, điều chỉnh tồn kho và ghi inventory movement.
 - Excel export; import workflow có preview/commit nhận danh sách rows JSON.
 - Admin Telegram Bot: danh mục, thương hiệu, tìm sản phẩm, tạo danh mục/thương hiệu/sản phẩm, giá, tồn kho, kích hoạt sản phẩm.
-- Client Telegram Bot: trang chủ gọn trong một tin nhắn, danh mục, tìm kiếm tự nhiên theo nhiều từ (ví dụ SSD 480GB), lọc thuộc tính kỹ thuật động, danh sách kết quả gộp một tin nhắn, phân trang Inline Keyboard, chi tiết, yêu thích, lịch sử và yêu cầu báo giá.
+- Client Telegram Bot: trang chủ gọn, tìm kiếm theo tên/Model/P/N/thương hiệu/danh mục/thuộc tính, lọc kỹ thuật, kết quả gọn 5 sản phẩm mỗi trang, thông số nhận diện nhanh, chi tiết có P/N/cam kết/mô tả gốc, yêu thích, lịch sử và báo giá.
+- Bộ đồng bộ catalog từ `Book1_CHUAN_HOA_V2.xlsx`: cập nhật tên hiển thị, danh mục, thương hiệu, P/N, mô tả gốc và thuộc tính kỹ thuật; không xóa sản phẩm, không ghi đè giá/tồn kho hiện có.
 - Audit log cho các thao tác catalog, giá và nhập dữ liệu.
 
-Các phần chưa hoàn thiện trong MVP: nhận trực tiếp file Excel Telegram multipart, bộ phân tích mô tả tự động 448 dòng, thông báo hàng về, phân quyền chi tiết qua admin_permissions và kiểm thử end-to-end đầy đủ. Bộ lọc, yêu thích, lịch sử và luồng yêu cầu báo giá đã có phần triển khai nhưng vẫn cần nghiệm thu với DB và token Telegram thật. Không xem đây là bản production hoàn chỉnh.
+Các phần chưa hoàn thiện trong MVP: nhận trực tiếp file Excel Telegram multipart, thông báo hàng về, phân quyền chi tiết qua admin_permissions và kiểm thử end-to-end đầy đủ. Bộ lọc, yêu thích, lịch sử và luồng yêu cầu báo giá đã có phần triển khai nhưng vẫn cần nghiệm thu với DB và token Telegram thật. Không xem đây là bản production hoàn chỉnh.
 
 ## Yêu cầu
 
@@ -49,6 +50,23 @@ npm run dev
 ```
 
 API health: http://localhost:3000/api/health
+
+## Đồng bộ danh mục từ Excel đã chuẩn hóa
+
+1. Tải file `Book1_CHUAN_HOA_V2.xlsx` đã được chuẩn hóa và đặt ngay trong thư mục gốc dự án (cùng cấp với `package.json`).
+2. Chạy thử để xem số lượng sản phẩm, danh mục, thương hiệu và thuộc tính sẽ được đồng bộ; lệnh này chưa ghi dữ liệu:
+
+```powershell
+npx tsx scripts/import-normalized-products.ts
+```
+
+3. Chỉ sau khi xem báo cáo DRY RUN và sao lưu MariaDB, mới chạy lệnh ghi dữ liệu:
+
+```powershell
+npx tsx scripts/import-normalized-products.ts --commit
+```
+
+Script ghép sản phẩm theo SKU cũ `NLS-xxxx`, sau đó dùng P/N hoặc tên để đối chiếu. Sản phẩm đã có sẽ được cập nhật tên/danh mục/thông tin; sản phẩm chưa có sẽ được tạo. Giá đang có và số lượng tồn kho đang có được giữ nguyên. Sản phẩm mới có giá HIDDEN và tồn kho 0. Các mục chưa phân loại sẽ được chuyển vào nhóm phù hợp hoặc `Sản phẩm khác`, không tạo danh mục `Chưa xác định`.
 
 ## Tạo Telegram Bots
 
@@ -107,7 +125,7 @@ Routes:
 - POST /api/admin/products/import/preview
 - POST /api/admin/products/import/commit
 
-Import preview/commit currently accept normalized JSON rows; direct workbook parsing is a follow-up task.
+Import preview/commit API accepts normalized JSON rows; the dedicated local workbook sync is available through the script above.
 
 ## Safety
 
