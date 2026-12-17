@@ -1,16 +1,15 @@
 {
   "name": "tech_device_bot",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Telegram product catalog and inventory management bots",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts"
+    "build": "tsc --noEmit",
+    "start": "tsx src/server.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:validate": "prisma validate"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "@fastify/helmet": "^13.2.1",
