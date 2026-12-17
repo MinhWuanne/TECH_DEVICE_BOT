@@ -5,7 +5,8 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 const prisma = new PrismaClient();
-const filePath = resolve(process.argv[2] ?? "Book1.xlsx");
+const fileArgument = process.argv.slice(2).find(argument => !argument.startsWith("--"));
+const filePath = resolve(fileArgument ?? "Book1.xlsx");
 const commit = process.argv.includes("--commit");
 
 type ParsedProduct = {
