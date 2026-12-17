@@ -1,3 +1,4 @@
+import "dotenv/config";
 import ExcelJS from "exceljs";
 import { PrismaClient } from "@prisma/client";
 import { existsSync } from "node:fs";
