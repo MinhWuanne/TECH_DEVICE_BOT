@@ -43,15 +43,20 @@ function stockOf(product: any) {
 }
 
 function productCard(product: any, index: number) {
-  const partNumber = product.product_identifiers?.find((item: any) => item.identifier_type === "PART_NUMBER")?.identifier_value;
-  const sku = product.product_identifiers?.find((item: any) => item.identifier_type === "SKU")?.identifier_value;
-  const model = product.model || "Chưa cập nhật";
-  const code = partNumber || sku || "Chưa cập nhật";
+  const preferred = ["Dung lượng", "Chuẩn kết nối", "Tốc độ", "Phân loại sử dụng", "Kích thước / Form Factor", "Chuẩn bộ nhớ", "Loại bộ nhớ", "Tốc độ mạng"];
+  const values = new Map<string, string>();
+  for (const row of product.product_attribute_values ?? []) {
+    const name = row.product_attributes?.name;
+    const value = row.value_text ?? row.value_number ?? row.value_boolean;
+    if (name && value !== null && value !== undefined && String(value).trim()) values.set(name, String(value));
+  }
+  const specs = preferred.filter(name => values.has(name)).slice(0, 4)
+    .map(name => `${name}: ${values.get(name)}`);
   const lines = [
     `<b>${index + 1}. ${escapeHtml(String(product.name).slice(0, 175))}</b>`,
-    `<i>${escapeHtml(product.brands?.name || "Chưa rõ thương hiệu")} · ${escapeHtml(product.categories?.name || "Chưa phân loại")}</i>`,
-    `Model: ${escapeHtml(model)} · Mã: <code>${escapeHtml(code)}</code>`,
-    `Tồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`
+    `<i>${escapeHtml(product.brands?.name || "Đang cập nhật thương hiệu")} · ${escapeHtml(product.categories?.name || "Sản phẩm khác")}</i>`,
+    ...(specs.length ? [`⚙️ ${escapeHtml(specs.join(" · "))}`] : []),
+    `📦 Tồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`
   ];
   return lines.join("\n");
 }
@@ -202,7 +207,7 @@ export function createClientBot() {
     if (!rows.length) return sendOrEdit(ctx, "❤️ <b>YÊU THÍCH</b>\nBạn chưa lưu sản phẩm nào.", mainMenu());
     const lines = rows.map((row, i) => {
       const product = row.products;
-      return `<b>${i + 1}. ${escapeHtml(String(product.name).slice(0, 130))}</b>\nMã: ${escapeHtml(product.product_identifiers?.[0]?.identifier_value ?? "—")} · Tồn kho: <b>${stockOf(product)}</b>`;
+      return `<b>${i + 1}. ${escapeHtml(String(product.name).slice(0, 130))}</b>\n<i>${escapeHtml(product.brands?.name || "Đang cập nhật")} · ${escapeHtml(product.categories?.name || "Sản phẩm khác")}</i>\nTồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`;
     });
     const keyboard = Markup.inlineKeyboard([
       ...rows.map(row => [Markup.button.callback(`Xem: ${String(row.products.name).slice(0, 22)}`, `p:${row.product_id}`), Markup.button.callback("Bỏ ♡", `fav:${row.product_id}`)]),
@@ -296,11 +301,20 @@ export function createClientBot() {
     await ctx.answerCbQuery();
     const product = await getProduct(BigInt(ctx.match[1]), true);
     if (!product) return sendOrEdit(ctx, "Sản phẩm không còn được công khai.", mainMenu());
-    const attributes = product.product_attribute_values
-      .map((row: any) => `• ${escapeHtml(row.product_attributes.name)}: ${escapeHtml(row.value_text ?? row.value_number ?? row.value_boolean)}`)
+    const attributeMap = new Map<string, string>();
+    for (const row of product.product_attribute_values) {
+      const key = row.product_attributes.name;
+      const value = row.value_text ?? row.value_number ?? row.value_boolean;
+      if (value !== null && value !== undefined) attributeMap.set(key, String(value));
+    }
+    const partNumber = product.product_identifiers.find((row: any) => row.identifier_type === "PART_NUMBER")?.identifier_value;
+    const sku = product.product_identifiers.find((row: any) => row.identifier_type === "SKU")?.identifier_value;
+    const hiddenAttributes = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm"]);
+    const attributes = [...attributeMap.entries()]
+      .filter(([name]) => !hiddenAttributes.has(name))
+      .map(([name, value]) => `• ${escapeHtml(name)}: ${escapeHtml(value)}`)
       .join("\n");
-    const ids = product.product_identifiers.map((row: any) => `${row.identifier_type}: ${escapeHtml(row.identifier_value)}`).join("\n");
-    const detail = `<b>${escapeHtml(product.name)}</b>\n\nDanh mục: ${escapeHtml(product.categories?.name)}\nThương hiệu: ${escapeHtml(product.brands?.name)}\nModel: ${escapeHtml(product.model)}\n${ids}\n\n<b>THÔNG SỐ KỸ THUẬT</b>\n${attributes || "Chưa cập nhật"}\n\nTồn kho: <b>${product.total_stock}</b>\nGiá: <b>${escapeHtml(priceLabel(product))}</b>\n\n${escapeHtml(product.short_description ?? "")}`;
+    const detail = `<b>${escapeHtml(product.name)}</b>\n\n<b>THÔNG TIN SẢN PHẨM</b>\nDanh mục: ${escapeHtml(product.categories?.name || "Sản phẩm khác")}\nThương hiệu: ${escapeHtml(product.brands?.name || "Đang cập nhật")}\nModel: ${escapeHtml(product.model || "Chưa cập nhật")}\nP/N: <code>${escapeHtml(partNumber || "Chưa cập nhật")}</code>\nMã nội bộ: <code>${escapeHtml(sku || "Chưa cập nhật")}</code>\nCam kết: ${escapeHtml(attributeMap.get("Cam kết") || "Không có thông tin bổ sung")}\nTình trạng: <b>${escapeHtml(attributeMap.get("Tình trạng") || "Mới 100%")}</b>\n\n<b>THÔNG SỐ KỸ THUẬT</b>\n${attributes || "Chưa cập nhật"}\n\nTồn kho: <b>${product.total_stock}</b>\nGiá: <b>${escapeHtml(priceLabel(product))}</b>\n\n<b>MÔ TẢ GỐC</b>\n${escapeHtml(product.description || "Chưa có mô tả")}`;
     const keyboard = Markup.inlineKeyboard([
       [Markup.button.callback("🧾 Yêu cầu báo giá", `quote:${product.id}`), Markup.button.callback("❤️ Yêu thích", `fav:${product.id}`)],
       [Markup.button.callback("⬅️ Quay lại kết quả", "page:1"), Markup.button.callback("⌂ Trang chủ", "menu:home")]
