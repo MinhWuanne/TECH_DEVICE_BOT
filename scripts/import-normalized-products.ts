@@ -243,7 +243,8 @@ async function main() {
           item = await tx.products.update({
             where: { id: productId },
             data: {
-              name: product.name, category_id: categoryId, brand_id: brandId,
+              name: product.name, category_id: categoryId,
+              ...(brandId ? { brand_id: brandId } : {}),
               ...(product.model ? { model: product.model } : {}), description: product.description,
               short_description: product.name.slice(0, 490), status: "ACTIVE",
               updated_at: new Date()
