@@ -1,0 +1,295 @@
+import "dotenv/config";
+import ExcelJS from "exceljs";
+import { PrismaClient } from "@prisma/client";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+const prisma = new PrismaClient();
+const args = process.argv.slice(2);
+const fileArgument = args.find(value => !value.startsWith("--"));
+const filePath = resolve(fileArgument ?? "Book1_CHUAN_HOA_V2.xlsx");
+const commit = args.includes("--commit");
+
+type RowProduct = {
+  sourceRow: number;
+  sourceNo: number;
+  name: string;
+  description: string;
+  category: string;
+  productType: string;
+  brand?: string;
+  model?: string;
+  partNumber?: string;
+  condition: string;
+  commitment?: string;
+  attributes: Record<string, string>;
+};
+
+const normalize = (value: string) => value.normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D")
+  .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+const slugify = (value: string) => normalize(value).replace(/\s+/g, "-").slice(0, 280) || "san-pham";
+
+function valueOf(row: ExcelJS.Row, headers: Map<string, number>, name: string): string {
+  const index = headers.get(name);
+  if (!index) return "";
+  const cell = row.getCell(index);
+  return String(cell.text || cell.value || "").trim();
+}
+
+function resolveCategory(raw: string, suggested: string): string {
+  const t = normalize(raw);
+  // Ưu tiên bản chất sản phẩm, không ưu tiên thiết bị tương thích/được dùng cho máy chủ.
+  if (/windows|win pro|win svr|sql server|office|adobe|autocad|revit|inventor|3ds max|sketchup|coreldraw|creative cloud|license|licence|ban quyen|phan mem|vmware|veeam/.test(t)) return "Phần mềm & bản quyền";
+  if (/o dia cung|o cung|hard drive|hard disk|solid state|\bssd\b|\bhdd\b|ultrastar|pm\d{3,}|sas drive|sata drive/.test(t)) return "Lưu trữ";
+  if (/\bram\b|bo nho trong|bo nho may tinh|memory module|\brdimm\b|\budimm\b|\bsodimm\b|\bddr[345]\b/.test(t)) return "Bộ nhớ";
+  if (/\bcpu\b|bo vi xu ly|processor|xeon|core i[3579]|ryzen|epyc/.test(t)) return "Bộ vi xử lý";
+  if (/may in|\bprinter\b|may quet|\bscanner\b|barcode|man hinh|\bmonitor\b|keyboard|ban phim|\bmouse\b|chuot|webcam|headset/.test(t)) return "Thiết bị ngoại vi";
+  if (/\bups\b|bo luu dien/.test(t)) return "Nguồn điện";
+  if (/switch|router|firewall|tuong lua|access point|wifi|wi fi|module quang|transceiver|sfp/.test(t)) return "Thiết bị mạng";
+  if (/card mang|network card|ethernet adapter|nic|\bhba\b|fibre channel|fiber channel|raid controller|megaraid|card do hoa|gpu|quadro|geforce|nvidia a\d/.test(t)) return "Card mở rộng";
+  if (/laptop|notebook|may tinh de ban|may tram|workstation|desktop|optiplex|latitude|thinkstation|precision tower|pro tower/.test(t)) return "Máy tính";
+  if (/may chu|\bserver\b|proliant|poweredge|thinksystem/.test(t) &&
+      !/cable|cap|riser|heatsink|tan nhiet|fan|quat|caddy|drive cage|rail|psu|power supply|controller|hba|nic|sfp|transceiver|backplane|motherboard|mainboard|raid|tpm|memory|ram|ssd|hdd|hard drive|processor|cpu/.test(t)) return "Máy chủ";
+  if (/mainboard|motherboard|system board|bo mach chu|power supply|\bpsu\b|bo nguon|heatsink|tan nhiet|\bfan\b|quat|\btpm\b|backplane|battery|pin/.test(t)) return "Bo mạch & linh kiện";
+  if (/cable|cap|adapter|caddy|drive cage|rail kit|ray gan|bracket|connector|tray|riser|phu kien|gia do|chassis|bezel/.test(t)) return "Phụ kiện";
+  if (suggested && suggested !== "Chưa xác định" && suggested !== "Chưa phân loại") return suggested;
+  return "Sản phẩm khác";
+}
+
+function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
+  const headerRow = sheet.getRow(1);
+  const headers = new Map<string, number>();
+  headerRow.eachCell((cell, col) => headers.set(String(cell.text || cell.value || "").trim(), col));
+  const required = ["STT_goc", "Ten_hien_thi", "Danh_muc_chuan", "Loai_san_pham_chuan", "Mo_ta_chi_tiet_goc"];
+  for (const key of required) if (!headers.has(key)) throw new Error(`Thiếu cột bắt buộc trong Excel: ${key}`);
+
+  const products: RowProduct[] = [];
+  const seen = new Map<string, number>();
+  for (let rowNo = 2; rowNo <= sheet.rowCount; rowNo++) {
+    const row = sheet.getRow(rowNo);
+    const raw = valueOf(row, headers, "Mo_ta_chi_tiet_goc");
+    const name = valueOf(row, headers, "Ten_hien_thi");
+    if (!raw || !name) continue;
+    const key = normalize(raw);
+    if (seen.has(key)) continue;
+    seen.set(key, rowNo);
+
+    const category = resolveCategory(raw, valueOf(row, headers, "Danh_muc_chuan"));
+    const attributes: Record<string, string> = {};
+    const add = (label: string, value: string) => { if (value) attributes[label] = value; };
+    const capacity = valueOf(row, headers, "Dung_luong");
+    const unit = valueOf(row, headers, "Don_vi");
+    add("Dung lượng", capacity ? `${capacity}${unit}` : "");
+    add("Chuẩn kết nối", valueOf(row, headers, "Chuan_ket_noi"));
+    add("Tốc độ", valueOf(row, headers, "Toc_do"));
+    add("Phân loại sử dụng", valueOf(row, headers, "Phan_loai_su_dung"));
+    add("Kích thước / Form Factor", valueOf(row, headers, "Kich_thuoc_Form_Factor"));
+    add("Loại sản phẩm", valueOf(row, headers, "Loai_san_pham_chuan"));
+    add("Tình trạng", "Mới 100%");
+    add("Cam kết", valueOf(row, headers, "Cam_ket_Thong_tin_bo_sung"));
+
+    const rawPn = valueOf(row, headers, "Part_Number_Ma_hang");
+    const pn = rawPn && rawPn !== "—" ? rawPn.replace(/[.,;]+$/, "").slice(0, 200) : undefined;
+    const sourceNo = Number(valueOf(row, headers, "STT_goc")) || rowNo;
+    products.push({
+      sourceRow: rowNo,
+      sourceNo,
+      name: name.slice(0, 300),
+      description: raw,
+      category,
+      productType: valueOf(row, headers, "Loai_san_pham_chuan") || "Sản phẩm khác",
+      brand: valueOf(row, headers, "Thuong_hieu") || undefined,
+      model: valueOf(row, headers, "Model_trich_xuat") || undefined,
+      partNumber: pn,
+      condition: "Mới 100%",
+      commitment: valueOf(row, headers, "Cam_ket_Thong_tin_bo_sung") || undefined,
+      attributes,
+    });
+  }
+  return products;
+}
+
+async function uniqueSlug(base: string, suffix: string) {
+  const root = `${slugify(base).slice(0, 250)}-${suffix}`;
+  let candidate = root.slice(0, 350);
+  let n = 1;
+  while (await prisma.products.findUnique({ where: { slug: candidate }, select: { id: true } })) {
+    candidate = `${root}-${n++}`.slice(0, 350);
+  }
+  return candidate;
+}
+
+async function main() {
+  if (!existsSync(filePath)) throw new Error(`Không tìm thấy file Excel: ${filePath}`);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(filePath);
+  const sheet = workbook.getWorksheet("SAN_PHAM_CHUAN_HOA");
+  if (!sheet) throw new Error("Không tìm thấy sheet SAN_PHAM_CHUAN_HOA.");
+  const products = parseRows(sheet);
+  const categoryCounts = Object.fromEntries([...new Set(products.map(p => p.category))]
+    .map(category => [category, products.filter(p => p.category === category).length]));
+  const withPn = products.filter(p => p.partNumber).length;
+  const withBrand = products.filter(p => p.brand).length;
+  const withAttributes = products.filter(p => Object.keys(p.attributes).length).length;
+
+  console.log("===== KIỂM TRA DỮ LIỆU CHUẨN HÓA =====");
+  console.log(`File: ${filePath}`);
+  console.log(`Số sản phẩm duy nhất: ${products.length}`);
+  console.log(`Có thương hiệu: ${withBrand}/${products.length}`);
+  console.log(`Có Part Number: ${withPn}/${products.length}`);
+  console.log(`Có thuộc tính kỹ thuật: ${withAttributes}/${products.length}`);
+  console.log("Danh mục:", categoryCounts);
+  if (products.some(p => p.category === "Chưa xác định")) throw new Error("Vẫn còn danh mục Chưa xác định.");
+
+  if (!commit) {
+    console.log("\nDRY RUN: Chưa ghi bất kỳ dữ liệu nào vào database.");
+    console.log("Nếu số liệu và danh mục phù hợp, chạy: npx tsx scripts/import-normalized-products.ts --commit");
+    return;
+  }
+
+  const warehouse = await prisma.warehouses.findFirst({ where: { is_active: true }, orderBy: { id: "asc" } });
+  let unit = await prisma.units.findFirst({ where: { name: "Sản phẩm" } });
+  if (!unit) unit = await prisma.units.create({ data: { name: "Sản phẩm", symbol: "sp" } });
+
+  const categoryMap = new Map<string, bigint>();
+  for (const name of [...new Set(products.map(p => p.category))]) {
+    let category = await prisma.categories.findFirst({ where: { name } });
+    if (!category) category = await prisma.categories.create({
+      data: { name, slug: `${slugify(name).slice(0, 160)}-catalog`, is_active: true, sort_order: 200 }
+    });
+    else if (!category.is_active) category = await prisma.categories.update({ where: { id: category.id }, data: { is_active: true } });
+    categoryMap.set(name, category.id);
+  }
+
+  const brandMap = new Map<string, bigint>();
+  for (const name of [...new Set(products.map(p => p.brand).filter((v): v is string => Boolean(v)))]) {
+    let brand = await prisma.brands.findFirst({ where: { name } });
+    if (!brand) brand = await prisma.brands.create({ data: { name, slug: `${slugify(name).slice(0, 160)}-catalog`, is_active: true } });
+    brandMap.set(name, brand.id);
+  }
+
+  const attributeNames = [...new Set(products.flatMap(p => Object.keys(p.attributes)))];
+  const attributeMap = new Map<string, bigint>();
+  for (const name of attributeNames) {
+    const code = `catalog_${slugify(name).replace(/-/g, "_")}`.slice(0, 100);
+    const attribute = await prisma.product_attributes.upsert({
+      where: { code },
+      update: { name, data_type: "TEXT", is_active: true, is_filterable: true },
+      create: { name, code, data_type: "TEXT", is_active: true, is_filterable: true }
+    });
+    attributeMap.set(name, attribute.id);
+  }
+
+  let created = 0, updated = 0, skippedDuplicatePn = 0;
+  const failures: string[] = [];
+  const seenPns = new Map<string, number>();
+
+  for (const product of products) {
+    const categoryId = categoryMap.get(product.category)!;
+    const brandId = product.brand ? brandMap.get(product.brand) ?? null : null;
+    const sku = `NLS-${String(product.sourceNo).padStart(4, "0")}`;
+    const existingBySku = await prisma.product_identifiers.findFirst({
+      where: { identifier_type: "SKU", identifier_value: sku },
+      select: { product_id: true }
+    });
+    const existingByPn = product.partNumber ? await prisma.product_identifiers.findFirst({
+      where: { identifier_type: "PART_NUMBER", identifier_value: product.partNumber },
+      select: { product_id: true }
+    }) : null;
+    const existingByName = await prisma.products.findFirst({
+      where: { deleted_at: null, name: product.name }, select: { id: true }
+    });
+    const productId = existingBySku?.product_id ?? existingByPn?.product_id ?? existingByName?.id ?? null;
+
+    const pnKey = product.partNumber?.toUpperCase();
+    if (pnKey && seenPns.has(pnKey) && !productId) {
+      skippedDuplicatePn++;
+      console.warn(`Bỏ qua dòng Excel ${product.sourceRow}: P/N trùng với dòng ${seenPns.get(pnKey)}: ${product.partNumber}`);
+      continue;
+    }
+    if (pnKey) seenPns.set(pnKey, product.sourceRow);
+
+    try {
+      const saved = await prisma.$transaction(async tx => {
+        let item;
+        if (productId) {
+          item = await tx.products.update({
+            where: { id: productId },
+            data: {
+              name: product.name, category_id: categoryId, brand_id: brandId,
+              model: product.model ?? null, description: product.description,
+              short_description: product.name.slice(0, 490), status: "ACTIVE",
+              updated_at: new Date()
+            }
+          });
+        } else {
+          item = await tx.products.create({
+            data: {
+              name: product.name, slug: await uniqueSlug(product.name, `r${product.sourceNo}`),
+              category_id: categoryId, brand_id: brandId, unit_id: unit.id,
+              model: product.model ?? null, description: product.description,
+              short_description: product.name.slice(0, 490), status: "ACTIVE",
+              product_prices: { create: { price_visibility: "HIDDEN", currency: "VND" } },
+              ...(warehouse ? { product_inventory: { create: { warehouse_id: warehouse.id, quantity: 0 } } } : {})
+            }
+          });
+        }
+
+        const skuOwner = await tx.product_identifiers.findFirst({ where: { identifier_type: "SKU", identifier_value: sku } });
+        if (!skuOwner) await tx.product_identifiers.create({
+          data: { product_id: item.id, identifier_type: "SKU", identifier_value: sku, is_primary: true }
+        });
+        const partOwner = product.partNumber ? await tx.product_identifiers.findFirst({
+          where: { identifier_type: "PART_NUMBER", identifier_value: product.partNumber }
+        }) : null;
+        if (product.partNumber && !partOwner) await tx.product_identifiers.create({
+          data: { product_id: item.id, identifier_type: "PART_NUMBER", identifier_value: product.partNumber, is_primary: false }
+        });
+
+        const price = await tx.product_prices.findUnique({ where: { product_id: item.id } });
+        if (!price) await tx.product_prices.create({ data: { product_id: item.id, price_visibility: "HIDDEN", currency: "VND" } });
+        if (warehouse) {
+          const stock = await tx.product_inventory.findUnique({
+            where: { product_id_warehouse_id: { product_id: item.id, warehouse_id: warehouse.id } }
+          });
+          if (!stock) await tx.product_inventory.create({ data: { product_id: item.id, warehouse_id: warehouse.id, quantity: 0 } });
+        }
+
+        for (const [attributeName, attributeValue] of Object.entries(product.attributes)) {
+          const attributeId = attributeMap.get(attributeName)!;
+          await tx.category_attributes.upsert({
+            where: { category_id_attribute_id: { category_id: categoryId, attribute_id: attributeId } },
+            update: {}, create: { category_id: categoryId, attribute_id: attributeId, is_required: false }
+          });
+          await tx.product_attribute_values.upsert({
+            where: { product_id_attribute_id: { product_id: item.id, attribute_id: attributeId } },
+            update: { value_text: attributeValue, value_number: null, value_boolean: null },
+            create: { product_id: item.id, attribute_id: attributeId, value_text: attributeValue }
+          });
+        }
+        return item;
+      }, { maxWait: 10000, timeout: 30000 });
+      if (productId) updated++; else created++;
+      if (product.partNumber) seenPns.set(product.partNumber.toUpperCase(), product.sourceRow);
+    } catch (error) {
+      failures.push(`Dòng ${product.sourceRow} | ${product.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  console.log("\n===== KẾT QUẢ ĐỒNG BỘ =====");
+  console.log(`Đã cập nhật: ${updated}`);
+  console.log(`Đã tạo mới: ${created}`);
+  console.log(`Bỏ qua do P/N trùng: ${skippedDuplicatePn}`);
+  console.log(`Lỗi: ${failures.length}`);
+  if (failures.length) console.log(failures.join("\n"));
+  console.log("Không xóa sản phẩm, không xóa tồn kho và không ghi đè giá đang có.");
+}
+
+main().catch(error => {
+  console.error("Import normalized products failed:", error);
+  process.exitCode = 1;
+}).finally(async () => {
+  await prisma.$disconnect();
+});
