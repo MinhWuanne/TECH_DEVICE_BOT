@@ -61,5 +61,13 @@ export function createClientBot() {
   });
 
   bot.command("help", ctx => ctx.reply("/categories - Danh mục\n/search từ_khóa - Tìm sản phẩm\n/product ID - Chi tiết sản phẩm"));
+  // Log handler errors and notify the customer instead of silently failing.
+  bot.catch((error, ctx) => {
+    console.error("Client bot error:", error);
+    void ctx.reply("Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.").catch(replyError => {
+      console.error("Client bot error notification failed:", replyError);
+    });
+  });
+
   return bot;
 }
