@@ -72,16 +72,21 @@ export async function listProducts(input: {
   if (input.categoryId) where.category_id = input.categoryId;
   if (input.brandId) where.brand_id = input.brandId;
 
-  // AND between words, OR between searchable fields: "SSD 480GB" can match
-  // even when the words are separated in a product name or identifier.
-  const terms = (input.q ?? "").trim().split(/\s+/).filter(Boolean);
+  // AND giữa các từ khóa, OR trên mọi trường có ích cho tra cứu.
+  // Hỗ trợ tên ngắn, mô tả gốc, thương hiệu, danh mục, model, P/N và thuộc tính kỹ thuật.
+  const terms = (input.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   if (terms.length) {
     where.AND = terms.map(term => ({
       OR: [
         { name: { contains: term } },
+        { short_description: { contains: term } },
         { model: { contains: term } },
         { description: { contains: term } },
-        { product_identifiers: { some: { identifier_value: { contains: term } } } }
+        { brands: { is: { name: { contains: term } } } },
+        { categories: { is: { name: { contains: term } } } },
+        { product_identifiers: { some: { identifier_value: { contains: term } } } },
+        { product_attribute_values: { some: { value_text: { contains: term } } } },
+        { product_attribute_values: { some: { product_attributes: { name: { contains: term } } } } }
       ]
     }));
   }
