@@ -176,8 +176,8 @@ async function main() {
     const code = `catalog_${slugify(name).replace(/-/g, "_")}`.slice(0, 100);
     const attribute = await prisma.product_attributes.upsert({
       where: { code },
-      update: { name, data_type: "TEXT", is_active: true, is_filterable: true },
-      create: { name, code, data_type: "TEXT", is_active: true, is_filterable: true }
+      update: { name, data_type: "TEXT", is_active: true, is_filterable: !["Tình trạng", "Cam kết", "Loại sản phẩm"].includes(name) },
+      create: { name, code, data_type: "TEXT", is_active: true, is_filterable: !["Tình trạng", "Cam kết", "Loại sản phẩm"].includes(name) }
     });
     attributeMap.set(name, attribute.id);
   }
@@ -204,12 +204,11 @@ async function main() {
     const productId = existingBySku?.product_id ?? existingByPn?.product_id ?? existingByName?.id ?? null;
 
     const pnKey = product.partNumber?.toUpperCase();
-    if (pnKey && seenPns.has(pnKey) && !productId) {
+    if (pnKey && seenPns.has(pnKey)) {
       skippedDuplicatePn++;
       console.warn(`Bỏ qua dòng Excel ${product.sourceRow}: P/N trùng với dòng ${seenPns.get(pnKey)}: ${product.partNumber}`);
       continue;
     }
-    if (pnKey) seenPns.set(pnKey, product.sourceRow);
 
     try {
       const saved = await prisma.$transaction(async tx => {
