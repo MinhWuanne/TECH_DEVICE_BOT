@@ -74,7 +74,7 @@ export async function listProducts(input: {
 
   // AND between words, OR between searchable fields: "SSD 480GB" can match
   // even when the words are separated in a product name or identifier.
-  const terms = (input.q ?? "").trim().split(/\\s+/).filter(Boolean);
+  const terms = (input.q ?? "").trim().split(/\s+/).filter(Boolean);
   if (terms.length) {
     where.AND = terms.map(term => ({
       OR: [
