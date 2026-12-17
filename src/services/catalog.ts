@@ -51,7 +51,13 @@ export async function getCategoryFilters(categoryId: bigint) {
       const raw = row.value_text ?? (row.value_number === null ? "" : String(row.value_number));
       raw.split(/[;,]/).map(value => value.trim()).filter(Boolean).forEach(value => options.add(value));
     }
-    return { id: definition.attribute_id, name: definition.product_attributes.name, code: definition.product_attributes.code, unit: definition.product_attributes.unit, options: [...options].sort((a, b) => a.localeCompare(b, "vi", { numeric: true })).slice(0, 24) };
+    return {
+      id: definition.attribute_id,
+      name: definition.product_attributes.name,
+      code: definition.product_attributes.code,
+      unit: definition.product_attributes.unit,
+      options: [...options].sort((a, b) => a.localeCompare(b, "vi", { numeric: true })).slice(0, 24)
+    };
   }).filter(attribute => attribute.options.length > 0);
 }
 
@@ -65,25 +71,40 @@ export async function listProducts(input: {
   if (input.status) where.status = input.status;
   if (input.categoryId) where.category_id = input.categoryId;
   if (input.brandId) where.brand_id = input.brandId;
-  if (input.q?.trim()) {
-    const keyword = input.q.trim();
-    where.OR = [
-      { name: { contains: keyword } }, { model: { contains: keyword } },
-      { description: { contains: keyword } },
-      { product_identifiers: { some: { identifier_value: { contains: keyword } } } }
-    ];
-  }
-  if (input.attributeFilters?.length) {
-    where.AND = input.attributeFilters.map(filter => ({
-      product_attribute_values: { some: {
-        attribute_id: filter.attributeId,
-        OR: [{ value_text: { contains: filter.value } }, { value_number: { equals: Number(filter.value) || undefined } }]
-      } }
+
+  // AND between words, OR between searchable fields: "SSD 480GB" can match
+  // even when the words are separated in a product name or identifier.
+  const terms = (input.q ?? "").trim().split(/\\s+/).filter(Boolean);
+  if (terms.length) {
+    where.AND = terms.map(term => ({
+      OR: [
+        { name: { contains: term } },
+        { model: { contains: term } },
+        { description: { contains: term } },
+        { product_identifiers: { some: { identifier_value: { contains: term } } } }
+      ]
     }));
   }
+  if (input.attributeFilters?.length) {
+    const filterConditions = input.attributeFilters.map(filter => {
+      const numericValue = Number(filter.value);
+      const valueConditions: any[] = [{ value_text: { contains: filter.value } }];
+      if (filter.value.trim() !== "" && Number.isFinite(numericValue)) {
+        valueConditions.push({ value_number: { equals: numericValue } });
+      }
+      return {
+        product_attribute_values: {
+          some: { attribute_id: filter.attributeId, OR: valueConditions }
+        }
+      };
+    });
+    where.AND = [...(where.AND ?? []), ...filterConditions];
+  }
+
   const [items, total] = await prisma.$transaction([
     prisma.products.findMany({
-      where, skip: (page - 1) * pageSize, take: pageSize, orderBy: [{ is_featured: "desc" }, { updated_at: "desc" }],
+      where, skip: (page - 1) * pageSize, take: pageSize,
+      orderBy: [{ is_featured: "desc" }, { updated_at: "desc" }],
       include: {
         categories: true, brands: true, product_identifiers: true, product_prices: true,
         product_inventory: { include: { warehouses: true } },
