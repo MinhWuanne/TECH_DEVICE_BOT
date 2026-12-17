@@ -34,12 +34,13 @@ const categoryRules: Array<[string, RegExp]> = [
 ];
 
 const knownBrands = [
-  "Western Digital", "Hiksemi", "Cool Storm", "Fuji Xerox", "WatchGuard",
-  "Broadcom", "NetApp", "Samsung", "Seagate", "Fujitsu", "Micron", "Crucial",
-  "Kingston", "Lexar", "SK hynix", "Hynix", "NVIDIA", "Intel", "AMD", "Dell",
-  "HPE", "HP", "Lenovo", "IBM", "EMC", "Cisco", "APC", "ASUS", "Acer", "MSI",
-  "D-Link", "Star", "Microsoft", "Autodesk", "Adobe", "Corel", "SketchUp",
-  "VMware", "Veeam", "Leadtek",
+  // Prefer the product manufacturer over component brands mentioned in specifications.
+  "Dell", "HPE", "HP", "Lenovo", "ASUS", "Acer", "MSI", "IBM", "EMC",
+  "NetApp", "Cisco", "APC", "WatchGuard", "D-Link", "Fujitsu", "Fuji Xerox",
+  "Samsung", "Western Digital", "Seagate", "Hiksemi", "Lexar", "Kingston",
+  "Crucial", "Micron", "SK hynix", "Hynix", "Broadcom", "Leadtek",
+  "Cool Storm", "Star", "NVIDIA", "Intel", "AMD", "Microsoft", "Autodesk",
+  "Adobe", "Corel", "SketchUp", "VMware", "Veeam",
 ];
 
 function slugify(value: string): string {
