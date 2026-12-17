@@ -38,14 +38,25 @@ async function startServer() {
 
     const adminBot = createAdminBot();
     const clientBot = createClientBot();
+
+    // Start each bot independently so one Telegram connection cannot block the other.
     if (adminBot) {
-      await adminBot.launch();
-      app.log.info("Admin Telegram Bot started");
-    } else app.log.warn("ADMIN_BOT_TOKEN not configured; Admin Bot is disabled");
+      app.log.info("Starting Admin Telegram Bot...");
+      void adminBot.launch()
+        .then(() => app.log.info("Admin Telegram Bot started"))
+        .catch(error => app.log.error({ err: error }, "Admin Telegram Bot failed to start"));
+    } else {
+      app.log.warn("ADMIN_BOT_TOKEN not configured; Admin Bot is disabled");
+    }
+
     if (clientBot) {
-      await clientBot.launch();
-      app.log.info("Client Telegram Bot started");
-    } else app.log.warn("CLIENT_BOT_TOKEN not configured; Client Bot is disabled");
+      app.log.info("Starting Client Telegram Bot...");
+      void clientBot.launch()
+        .then(() => app.log.info("Client Telegram Bot started"))
+        .catch(error => app.log.error({ err: error }, "Client Telegram Bot failed to start"));
+    } else {
+      app.log.warn("CLIENT_BOT_TOKEN not configured; Client Bot is disabled");
+    }
 
     console.log("--------------------------------");
     console.log("TECH DEVICE BOT BACKEND");
@@ -60,6 +71,7 @@ async function startServer() {
       await prisma.$disconnect();
       process.exit(0);
     };
+
     process.once("SIGINT", shutdown);
     process.once("SIGTERM", shutdown);
   } catch (error) {
