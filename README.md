@@ -12,7 +12,7 @@ Backend quản lý danh mục thiết bị công nghệ và hai Telegram Bot dù
 - Nhập, xuất, điều chỉnh tồn kho và ghi inventory movement.
 - Excel export; import workflow có preview/commit nhận danh sách rows JSON.
 - Admin Telegram Bot: danh mục, thương hiệu, tìm sản phẩm, tạo danh mục/thương hiệu/sản phẩm, giá, tồn kho, kích hoạt sản phẩm.
-- Client Telegram Bot: đăng ký khách hàng, danh mục, tìm kiếm, chi tiết sản phẩm.
+- Client Telegram Bot: menu Inline Keyboard, tìm kiếm theo tên/Model/Part Number, danh mục, lọc thuộc tính kỹ thuật động, phân trang, chi tiết sản phẩm, yêu thích, lịch sử tìm kiếm và gửi yêu cầu báo giá.
 - Audit log cho các thao tác catalog, giá và nhập dữ liệu.
 
 Các phần chưa hoàn thiện trong MVP: nhận trực tiếp file Excel Telegram multipart, bộ phân tích mô tả tự động 448 dòng, yêu cầu báo giá end-to-end, yêu thích, thông báo hàng về, lọc thuộc tính động trong giao diện bot, phân quyền chi tiết qua admin_permissions. Không xem đây là bản production hoàn chỉnh cho tới khi chạy test với DB và token thật.
