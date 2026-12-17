@@ -52,10 +52,11 @@ function detectBrand(raw: string): string | undefined {
     "Adobe", "Corel", "SketchUp", "VMware", "Veeam", "V-Color", "Apacer",
     "Toshiba", "Kioxia", "SanDisk", "Transcend"
   ].sort((a, b) => b.length - a.length);
+  const normalizedRaw = ` ${normalize(raw)} `;
   for (const brand of known) {
-    const escaped = brand.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\function resolveCategory(raw: string, suggested: string): string {");
-    if (new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(raw)) {
-      if (brand === "HP" && /\\bHPE\\b/i.test(raw)) continue;
+    const normalizedBrand = ` ${normalize(brand)} `;
+    if (normalizedRaw.includes(normalizedBrand)) {
+      if (brand === "HP" && normalizedRaw.includes(" hpe ")) continue;
       if (brand === "Hynix") return "SK hynix";
       return brand;
     }
