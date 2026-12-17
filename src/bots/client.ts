@@ -309,7 +309,6 @@ export function createClientBot() {
   });
 
   bot.action(/^fav:(\d+)$/, async ctx => {
-    await ctx.answerCbQuery();
     const customer = await ensureCustomer(ctx.from.id, ctx.from);
     const productId = BigInt(ctx.match[1]);
     const existing = await prisma.customer_favorites.findUnique({
@@ -342,7 +341,7 @@ export function createClientBot() {
         return ctx.reply("Sản phẩm không còn khả dụng để báo giá.");
       }
       const quoteCode = `NLS-${Date.now().toString(36).toUpperCase()}`;
-      const quantityMatch = incoming.match(/(?:^|\\D)(\\d{1,6})(?:\\D|$)/);
+      const quantityMatch = incoming.match(/(?:^|\D)(\d{1,6})(?:\D|$)/);
       const quantity = Math.max(1, Math.min(100000, Number(quantityMatch?.[1] ?? 1)));
       const partNumber = product.product_identifiers.find((item: any) => item.identifier_type === "PART_NUMBER")?.identifier_value ?? null;
       await prisma.quote_requests.create({
