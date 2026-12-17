@@ -8,8 +8,9 @@ function uniqueSlug(base: string, suffix: string) {
 
 export async function listCategories() {
   return prisma.categories.findMany({
-    where: { is_active: true }, orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-    include: { categories: true, _count: { select: { products: true } } }
+    where: { is_active: true },
+    orderBy: [{ sort_order: "asc" }, { name: "asc" }],
+    include: { categories: true, _count: { select: { products: { where: { deleted_at: null, status: "ACTIVE" } } } } }
   });
 }
 
@@ -31,22 +32,64 @@ export async function createBrand(name: string, adminId?: bigint) {
   return brand;
 }
 
-export async function listProducts(input: { q?: string; categoryId?: bigint; brandId?: bigint; status?: string; page?: number; pageSize?: number }) {
+export type ProductAttributeFilter = { attributeId: bigint; value: string };
+
+export async function getCategoryFilters(categoryId: bigint) {
+  const definitions = await prisma.category_attributes.findMany({
+    where: { category_id: categoryId, product_attributes: { is_active: true, is_filterable: true } },
+    include: { product_attributes: true },
+    orderBy: [{ sort_order: "asc" }, { id: "asc" }]
+  });
+  const values = await prisma.product_attribute_values.findMany({
+    where: { products: { category_id: categoryId, status: "ACTIVE", deleted_at: null } },
+    select: { attribute_id: true, value_text: true, value_number: true }
+  });
+  return definitions.map(definition => {
+    const options = new Set<string>();
+    for (const row of values) {
+      if (row.attribute_id !== definition.attribute_id) continue;
+      const raw = row.value_text ?? (row.value_number === null ? "" : String(row.value_number));
+      raw.split(/[;,]/).map(value => value.trim()).filter(Boolean).forEach(value => options.add(value));
+    }
+    return { id: definition.attribute_id, name: definition.product_attributes.name, code: definition.product_attributes.code, unit: definition.product_attributes.unit, options: [...options].sort((a, b) => a.localeCompare(b, "vi", { numeric: true })).slice(0, 24) };
+  }).filter(attribute => attribute.options.length > 0);
+}
+
+export async function listProducts(input: {
+  q?: string; categoryId?: bigint; brandId?: bigint; status?: string;
+  page?: number; pageSize?: number; attributeFilters?: ProductAttributeFilter[];
+}) {
   const page = Math.max(1, input.page ?? 1);
-  const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 20));
+  const pageSize = Math.min(50, Math.max(1, input.pageSize ?? 10));
   const where: any = { deleted_at: null };
   if (input.status) where.status = input.status;
   if (input.categoryId) where.category_id = input.categoryId;
   if (input.brandId) where.brand_id = input.brandId;
-  if (input.q) where.OR = [
-    { name: { contains: input.q } }, { model: { contains: input.q } },
-    { description: { contains: input.q } },
-    { product_identifiers: { some: { identifier_value: { contains: input.q } } } }
-  ];
+  if (input.q?.trim()) {
+    const keyword = input.q.trim();
+    where.OR = [
+      { name: { contains: keyword } }, { model: { contains: keyword } },
+      { description: { contains: keyword } },
+      { product_identifiers: { some: { identifier_value: { contains: keyword } } } }
+    ];
+  }
+  if (input.attributeFilters?.length) {
+    where.AND = input.attributeFilters.map(filter => ({
+      product_attribute_values: { some: {
+        attribute_id: filter.attributeId,
+        OR: [{ value_text: { contains: filter.value } }, { value_number: { equals: Number(filter.value) || undefined } }]
+      } }
+    }));
+  }
   const [items, total] = await prisma.$transaction([
     prisma.products.findMany({
-      where, skip: (page - 1) * pageSize, take: pageSize, orderBy: { updated_at: "desc" },
-      include: { categories: true, brands: true, product_identifiers: true, product_prices: true, product_inventory: { include: { warehouses: true } } }
+      where, skip: (page - 1) * pageSize, take: pageSize, orderBy: [{ is_featured: "desc" }, { updated_at: "desc" }],
+      include: {
+        categories: true, brands: true, product_identifiers: true, product_prices: true,
+        product_inventory: { include: { warehouses: true } },
+        product_attribute_values: { include: { product_attributes: true } },
+        product_images: { orderBy: { sort_order: "asc" }, take: 1 }
+      }
     }),
     prisma.products.count({ where })
   ]);
@@ -56,9 +99,12 @@ export async function listProducts(input: { q?: string; categoryId?: bigint; bra
 export async function getProduct(id: bigint, publicView = false) {
   const product = await prisma.products.findFirst({
     where: { id, deleted_at: null, ...(publicView ? { status: "ACTIVE" as const } : {}) },
-    include: { categories: true, brands: true, units: true, product_identifiers: true,
+    include: {
+      categories: true, brands: true, units: true, product_identifiers: true,
       product_attribute_values: { include: { product_attributes: true } }, product_prices: true,
-      product_inventory: { include: { warehouses: true } }, product_images: { orderBy: { sort_order: "asc" } } }
+      product_inventory: { include: { warehouses: true } },
+      product_images: { orderBy: [{ is_primary: "desc" }, { sort_order: "asc" }] }
+    }
   });
   if (!product) return null;
   const totalStock = product.product_inventory.reduce((sum, row) => sum + row.quantity, 0);
@@ -88,8 +134,7 @@ export async function createProduct(input: {
     },
     include: { categories: true, brands: true, product_identifiers: true }
   });
-  await writeAudit({ adminId: input.adminId, action: "CREATE", entityType: "PRODUCT", entityId: product.id,
-    description: `Tạo sản phẩm ${product.name}`, newData: { name: product.name, category_id: product.category_id } });
+  await writeAudit({ adminId: input.adminId, action: "CREATE", entityType: "PRODUCT", entityId: product.id, description: `Tạo sản phẩm ${product.name}`, newData: { name: product.name, category_id: product.category_id } });
   return product;
 }
 
@@ -125,10 +170,8 @@ export async function adjustStock(input: { productId: bigint; quantity: number; 
       update: { quantity: after }, create: { product_id: input.productId, warehouse_id: warehouse.id, quantity: after }
     });
     const movement = await tx.inventory_movements.create({
-      data: { product_id: input.productId, warehouse_id: warehouse.id, movement_type: input.type,
-        quantity: input.quantity, quantity_before: before, quantity_after: after, note: input.note ?? null, created_by: input.adminId ?? null }
+      data: { product_id: input.productId, warehouse_id: warehouse.id, movement_type: input.type, quantity: input.quantity, quantity_before: before, quantity_after: after, note: input.note ?? null, created_by: input.adminId ?? null }
     });
-    // Keep the product ACTIVE when stock reaches zero. The Client Bot shows the numeric stock value instead of hiding it as out of stock.
     return { before, after, movement };
   });
 }
