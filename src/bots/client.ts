@@ -113,7 +113,7 @@ export function createClientBot() {
     const customer = await ensureCustomer(ctx.from.id, ctx.from);
     const rows = await prisma.customer_search_history.findMany({ where: { customer_id: customer.id }, orderBy: { created_at: "desc" }, take: 8 });
     if (!rows.length) return ctx.reply("Bạn chưa có lịch sử tìm kiếm.", mainMenu());
-    const buttons = rows.map(row => [Markup.button.callback(`🔎 ${row.keyword.slice(0, 45)} · ${row.result_count}`, `hist:${encodeURIComponent(row.keyword).slice(0, 40)}`)]);
+    const buttons = rows.map(row => [Markup.button.callback(`🔎 ${row.keyword.slice(0, 45)} · ${row.result_count}`, `hist:${row.id}`)]);
     await ctx.reply("🕘 <b>LỊCH SỬ TÌM KIẾM</b>", { parse_mode: "HTML", ...Markup.inlineKeyboard([...buttons, [Markup.button.callback("🏠 Trang chủ", "menu:home")]]) });
   });
   bot.action("menu:help", async ctx => {
