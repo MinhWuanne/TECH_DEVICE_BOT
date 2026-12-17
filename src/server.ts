@@ -34,7 +34,7 @@ async function startServer() {
     await app.register(catalogRoutes, { prefix: "/api" });
     await app.register(importExportRoutes, { prefix: "/api" });
 
-    await app.listen({ port: env.port, host: "0.0.0.0" });
+    await app.listen({ port: env.port, host: "127.0.0.1" });
 
     const adminBot = createAdminBot();
     const clientBot = createClientBot();
