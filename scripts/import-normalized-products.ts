@@ -117,7 +117,10 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
     add("Cam kết", valueOf(row, headers, "Cam_ket_Thong_tin_bo_sung"));
 
     const rawPn = valueOf(row, headers, "Part_Number_Ma_hang");
-    const pn = rawPn && rawPn !== "—" ? rawPn.replace(/[.,;]+$/, "").slice(0, 200) : undefined;
+    const pnCandidate = rawPn && rawPn !== "—" ? rawPn.replace(/[.,;]+$/, "").trim().slice(0, 200) : "";
+    // Các chuỗi này là chuẩn RAM/socket/tốc độ, không phải mã Part Number.
+    const looksLikeSpecification = /^(?:DDR[3-5](?:[- ]?\d{3,5})?|PC[2345]-\d{4,6}|FC-LGA\d+[A-Z]?|LGA\d{3,4}|SOCKET\s*\w+)$/i.test(pnCandidate);
+    const pn = pnCandidate && !looksLikeSpecification ? pnCandidate : undefined;
     const sourceNo = Number(valueOf(row, headers, "STT_goc")) || rowNo;
     products.push({
       sourceRow: rowNo,
@@ -167,6 +170,11 @@ async function main() {
   console.log(`Có Part Number: ${withPn}/${products.length}`);
   console.log(`Có thuộc tính kỹ thuật: ${withAttributes}/${products.length}`);
   console.log("Danh mục:", categoryCounts);
+  const specLikePnCount = products.filter(p => {
+    const rawPn = p.partNumber ?? "";
+    return /^(?:DDR[3-5](?:[- ]?\d{3,5})?|PC[2345]-\d{4,6}|FC-LGA\d+[A-Z]?|LGA\d{3,4}|SOCKET\s*\w+)$/i.test(rawPn);
+  }).length;
+  console.log(`P/N dạng thông số đã loại khỏi trường P/N: ${specLikePnCount}`);
   if (products.some(p => p.category === "Chưa xác định")) throw new Error("Vẫn còn danh mục Chưa xác định.");
 
   if (!commit) {
@@ -220,20 +228,18 @@ async function main() {
       where: { identifier_type: "SKU", identifier_value: sku },
       select: { product_id: true }
     });
-    const existingByPn = product.partNumber ? await prisma.product_identifiers.findFirst({
-      where: { identifier_type: "PART_NUMBER", identifier_value: product.partNumber },
-      select: { product_id: true }
-    }) : null;
     const existingByName = await prisma.products.findFirst({
       where: { deleted_at: null, name: product.name }, select: { id: true }
     });
-    const productId = existingBySku?.product_id ?? existingByPn?.product_id ?? existingByName?.id ?? null;
+    // SKU theo STT gốc là khóa đồng bộ ổn định; không dùng P/N để gộp sản phẩm.
+    // Hai sản phẩm khác nhau có thể cùng/nhầm P/N trong dữ liệu nguồn.
+    const productId = existingBySku?.product_id ?? existingByName?.id ?? null;
 
     const pnKey = product.partNumber?.toUpperCase();
-    if (pnKey && seenPns.has(pnKey)) {
+    const duplicatePnRow = pnKey ? seenPns.get(pnKey) : undefined;
+    if (pnKey && duplicatePnRow !== undefined) {
       skippedDuplicatePn++;
-      console.warn(`Bỏ qua dòng Excel ${product.sourceRow}: P/N trùng với dòng ${seenPns.get(pnKey)}: ${product.partNumber}`);
-      continue;
+      console.warn(`P/N trùng (vẫn giữ sản phẩm): dòng Excel ${product.sourceRow} trùng dòng ${duplicatePnRow}: ${product.partNumber}`);
     }
 
     try {
@@ -298,7 +304,9 @@ async function main() {
         return item;
       }, { maxWait: 10000, timeout: 30000 });
       if (productId) updated++; else created++;
-      if (product.partNumber) seenPns.set(product.partNumber.toUpperCase(), product.sourceRow);
+      if (product.partNumber && !seenPns.has(product.partNumber.toUpperCase())) {
+        seenPns.set(product.partNumber.toUpperCase(), product.sourceRow);
+      }
     } catch (error) {
       failures.push(`Dòng ${product.sourceRow} | ${product.name}: ${error instanceof Error ? error.message : String(error)}`);
     }
