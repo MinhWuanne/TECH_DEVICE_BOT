@@ -111,7 +111,7 @@ export async function adjustStock(input: { productId: bigint; quantity: number; 
   const warehouse = await prisma.warehouses.findFirst({ where: { is_active: true }, orderBy: { id: "asc" } });
   if (!warehouse) throw new Error("Chưa có kho hàng. Hãy khởi động lại ứng dụng để tạo kho mặc định.");
   return prisma.$transaction(async tx => {
-    const product = await tx.products.findUnique({ where: { id: input.productId }, select: { id: true, status: true } });
+    const product = await tx.products.findUnique({ where: { id: input.productId }, select: { id: true } });
     if (!product) throw new Error("Không tìm thấy sản phẩm");
     const current = await tx.product_inventory.findUnique({ where: { product_id_warehouse_id: { product_id: input.productId, warehouse_id: warehouse.id } } });
     const before = current?.quantity ?? 0;
@@ -128,8 +128,7 @@ export async function adjustStock(input: { productId: bigint; quantity: number; 
       data: { product_id: input.productId, warehouse_id: warehouse.id, movement_type: input.type,
         quantity: input.quantity, quantity_before: before, quantity_after: after, note: input.note ?? null, created_by: input.adminId ?? null }
     });
-    if (product.status === "ACTIVE" && after === 0) await tx.products.update({ where: { id: input.productId }, data: { status: "OUT_OF_STOCK" } });
-    if (product.status === "OUT_OF_STOCK" && after > 0) await tx.products.update({ where: { id: input.productId }, data: { status: "ACTIVE" } });
+    // Keep the product ACTIVE when stock reaches zero. The Client Bot shows the numeric stock value instead of hiding it as out of stock.
     return { before, after, movement };
   });
 }
