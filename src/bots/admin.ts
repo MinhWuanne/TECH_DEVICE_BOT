@@ -103,9 +103,10 @@ export function createAdminBot() {
     await ctx.reply(`Đã công khai sản phẩm #${id}.`);
   });
 
-  bot.catch((error, ctx) => {
-    console.error("Admin bot error", error);
-    return ctx.reply("Đã xảy ra lỗi. Vui lòng kiểm tra log Backend hoặc thử lại.");
+  bot.catch(async (error, ctx) => {
+    console.error("Admin Bot Error:", error);
+
+    await ctx.reply("Đã xảy ra lỗi. Vui lòng thử lại sau.");
   });
   return bot;
 }
