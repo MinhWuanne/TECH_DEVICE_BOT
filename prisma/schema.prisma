@@ -1,0 +1,440 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model admin_permissions {
+  id               BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  name             String             @db.VarChar(150)
+  code             String             @unique(map: "code") @db.VarChar(100)
+  description      String?            @db.Text
+  role_permissions role_permissions[]
+}
+
+model admin_roles {
+  id               BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  name             String             @db.VarChar(100)
+  code             String             @unique(map: "code") @db.VarChar(50)
+  description      String?            @db.Text
+  created_at       DateTime           @default(now()) @db.DateTime(0)
+  app_admins       app_admins[]
+  role_permissions role_permissions[]
+}
+
+model app_admins {
+  id             BigInt            @id @default(autoincrement()) @db.UnsignedBigInt
+  telegram_id    BigInt            @unique(map: "telegram_id") @db.UnsignedBigInt
+  username       String?           @db.VarChar(100)
+  full_name      String?           @db.VarChar(200)
+  role_id        BigInt            @db.UnsignedBigInt
+  status         app_admins_status @default(ACTIVE)
+  created_at     DateTime          @default(now()) @db.DateTime(0)
+  updated_at     DateTime          @default(now()) @db.DateTime(0)
+  admin_roles    admin_roles       @relation(fields: [role_id], references: [id], onUpdate: Restrict, map: "app_admins_ibfk_1")
+  audit_logs     audit_logs[]
+  quote_requests quote_requests[]
+
+  @@index([role_id], map: "role_id")
+}
+
+model app_settings {
+  id            BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  setting_key   String   @unique(map: "setting_key") @db.VarChar(150)
+  setting_value String?  @db.LongText
+  description   String?  @db.Text
+  updated_at    DateTime @default(now()) @db.DateTime(0)
+}
+
+model audit_logs {
+  id          BigInt      @id @default(autoincrement()) @db.UnsignedBigInt
+  admin_id    BigInt?     @db.UnsignedBigInt
+  action      String      @db.VarChar(100)
+  entity_type String      @db.VarChar(100)
+  entity_id   BigInt?     @db.UnsignedBigInt
+  old_data    String?     @db.LongText
+  new_data    String?     @db.LongText
+  ip_address  String?     @db.VarChar(45)
+  description String?     @db.Text
+  created_at  DateTime    @default(now()) @db.DateTime(0)
+  app_admins  app_admins? @relation(fields: [admin_id], references: [id], onUpdate: Restrict, map: "audit_logs_ibfk_1")
+
+  @@index([admin_id, created_at], map: "idx_audit_admin_date")
+  @@index([entity_type, entity_id], map: "idx_audit_entity")
+}
+
+model brands {
+  id          BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  name        String     @db.VarChar(150)
+  slug        String     @unique(map: "slug") @db.VarChar(180)
+  description String?    @db.Text
+  logo_url    String?    @db.VarChar(500)
+  is_active   Boolean    @default(true)
+  created_at  DateTime   @default(now()) @db.DateTime(0)
+  updated_at  DateTime   @default(now()) @db.DateTime(0)
+  products    products[]
+}
+
+model categories {
+  id                  BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  parent_id           BigInt?               @db.UnsignedBigInt
+  name                String                @db.VarChar(150)
+  slug                String                @unique(map: "slug") @db.VarChar(180)
+  description         String?               @db.Text
+  image_url           String?               @db.VarChar(500)
+  sort_order          Int                   @default(0)
+  is_active           Boolean               @default(true)
+  created_at          DateTime              @default(now()) @db.DateTime(0)
+  updated_at          DateTime              @default(now()) @db.DateTime(0)
+  categories          categories?           @relation("categoriesTocategories", fields: [parent_id], references: [id], onUpdate: Restrict, map: "fk_categories_parent")
+  other_categories    categories[]          @relation("categoriesTocategories")
+  category_attributes category_attributes[]
+  products            products[]
+
+  @@index([parent_id], map: "fk_categories_parent")
+}
+
+model category_attributes {
+  id                 BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  category_id        BigInt             @db.UnsignedBigInt
+  attribute_id       BigInt             @db.UnsignedBigInt
+  is_required        Boolean            @default(false)
+  sort_order         Int                @default(0)
+  categories         categories         @relation(fields: [category_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "category_attributes_ibfk_1")
+  product_attributes product_attributes @relation(fields: [attribute_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "category_attributes_ibfk_2")
+
+  @@unique([category_id, attribute_id], map: "uq_category_attribute")
+  @@index([attribute_id], map: "attribute_id")
+}
+
+model customer_favorites {
+  id          BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  customer_id BigInt    @db.UnsignedBigInt
+  product_id  BigInt    @db.UnsignedBigInt
+  created_at  DateTime  @default(now()) @db.DateTime(0)
+  customers   customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "customer_favorites_ibfk_1")
+  products    products  @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "customer_favorites_ibfk_2")
+
+  @@unique([customer_id, product_id], map: "uq_customer_favorite")
+  @@index([product_id], map: "product_id")
+}
+
+model customer_search_history {
+  id           BigInt    @id @default(autoincrement()) @db.UnsignedBigInt
+  customer_id  BigInt    @db.UnsignedBigInt
+  keyword      String    @db.VarChar(300)
+  result_count Int       @default(0)
+  created_at   DateTime  @default(now()) @db.DateTime(0)
+  customers    customers @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "customer_search_history_ibfk_1")
+
+  @@index([customer_id, created_at], map: "idx_search_customer_date")
+}
+
+model customers {
+  id                      BigInt                    @id @default(autoincrement()) @db.UnsignedBigInt
+  telegram_id             BigInt                    @unique(map: "telegram_id") @db.UnsignedBigInt
+  username                String?                   @db.VarChar(100)
+  full_name               String?                   @db.VarChar(200)
+  phone                   String?                   @db.VarChar(30)
+  email                   String?                   @db.VarChar(150)
+  company_name            String?                   @db.VarChar(200)
+  status                  customers_status          @default(ACTIVE)
+  created_at              DateTime                  @default(now()) @db.DateTime(0)
+  updated_at              DateTime                  @default(now()) @db.DateTime(0)
+  customer_favorites      customer_favorites[]
+  customer_search_history customer_search_history[]
+  quote_requests          quote_requests[]
+  stock_notifications     stock_notifications[]
+}
+
+model inventory_movements {
+  id              BigInt                            @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id      BigInt                            @db.UnsignedBigInt
+  warehouse_id    BigInt                            @db.UnsignedBigInt
+  movement_type   inventory_movements_movement_type
+  quantity        Int
+  quantity_before Int
+  quantity_after  Int
+  reference_code  String?                           @db.VarChar(100)
+  note            String?                           @db.Text
+  created_by      BigInt?                           @db.UnsignedBigInt
+  created_at      DateTime                          @default(now()) @db.DateTime(0)
+  products        products                          @relation(fields: [product_id], references: [id], onUpdate: Restrict, map: "inventory_movements_ibfk_1")
+  warehouses      warehouses                        @relation(fields: [warehouse_id], references: [id], onUpdate: Restrict, map: "inventory_movements_ibfk_2")
+
+  @@index([product_id, created_at], map: "idx_inventory_product_date")
+  @@index([warehouse_id], map: "warehouse_id")
+}
+
+model product_attribute_values {
+  id                 BigInt             @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id         BigInt             @db.UnsignedBigInt
+  attribute_id       BigInt             @db.UnsignedBigInt
+  value_text         String?            @db.Text
+  value_number       Decimal?           @db.Decimal(18, 4)
+  value_boolean      Boolean?
+  value_json         String?            @db.LongText
+  created_at         DateTime           @default(now()) @db.DateTime(0)
+  updated_at         DateTime           @default(now()) @db.DateTime(0)
+  products           products           @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "product_attribute_values_ibfk_1")
+  product_attributes product_attributes @relation(fields: [attribute_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "product_attribute_values_ibfk_2")
+
+  @@unique([product_id, attribute_id], map: "uq_product_attribute")
+  @@index([attribute_id, value_number], map: "idx_attribute_number")
+  @@index([attribute_id, value_text(length: 100)], map: "idx_attribute_text")
+}
+
+model product_attributes {
+  id                       BigInt                       @id @default(autoincrement()) @db.UnsignedBigInt
+  name                     String                       @db.VarChar(150)
+  code                     String                       @unique(map: "code") @db.VarChar(100)
+  data_type                product_attributes_data_type @default(TEXT)
+  unit                     String?                      @db.VarChar(50)
+  options_json             String?                      @db.LongText
+  description              String?                      @db.Text
+  is_filterable            Boolean                      @default(true)
+  is_active                Boolean                      @default(true)
+  created_at               DateTime                     @default(now()) @db.DateTime(0)
+  category_attributes      category_attributes[]
+  product_attribute_values product_attribute_values[]
+}
+
+model product_identifiers {
+  id               BigInt                              @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id       BigInt                              @db.UnsignedBigInt
+  identifier_type  product_identifiers_identifier_type
+  identifier_value String                              @db.VarChar(200)
+  is_primary       Boolean                             @default(false)
+  created_at       DateTime                            @default(now()) @db.DateTime(0)
+  products         products                            @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "product_identifiers_ibfk_1")
+
+  @@unique([identifier_type, identifier_value], map: "uq_identifier")
+  @@index([product_id], map: "idx_identifier_product")
+}
+
+model product_images {
+  id         BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id BigInt   @db.UnsignedBigInt
+  image_url  String   @db.VarChar(500)
+  alt_text   String?  @db.VarChar(255)
+  sort_order Int      @default(0)
+  is_primary Boolean  @default(false)
+  created_at DateTime @default(now()) @db.DateTime(0)
+  products   products @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "product_images_ibfk_1")
+
+  @@index([product_id], map: "product_id")
+}
+
+model product_inventory {
+  id           BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id   BigInt     @db.UnsignedBigInt
+  warehouse_id BigInt     @db.UnsignedBigInt
+  quantity     Int        @default(0)
+  updated_at   DateTime   @default(now()) @db.DateTime(0)
+  products     products   @relation(fields: [product_id], references: [id], onUpdate: Restrict, map: "product_inventory_ibfk_1")
+  warehouses   warehouses @relation(fields: [warehouse_id], references: [id], onUpdate: Restrict, map: "product_inventory_ibfk_2")
+
+  @@unique([product_id, warehouse_id], map: "uq_product_warehouse")
+  @@index([warehouse_id], map: "warehouse_id")
+}
+
+model product_prices {
+  id               BigInt                          @id @default(autoincrement()) @db.UnsignedBigInt
+  product_id       BigInt                          @unique(map: "product_id") @db.UnsignedBigInt
+  price_visibility product_prices_price_visibility @default(HIDDEN)
+  price            Decimal?                        @db.Decimal(18, 2)
+  currency         String                          @default("VND") @db.Char(3)
+  updated_by       BigInt?                         @db.UnsignedBigInt
+  updated_at       DateTime                        @default(now()) @db.DateTime(0)
+  products         products                        @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "product_prices_ibfk_1")
+}
+
+model products {
+  id                       BigInt                     @id @default(autoincrement()) @db.UnsignedBigInt
+  category_id              BigInt                     @db.UnsignedBigInt
+  brand_id                 BigInt?                    @db.UnsignedBigInt
+  unit_id                  BigInt?                    @db.UnsignedBigInt
+  name                     String                     @db.VarChar(300)
+  slug                     String                     @unique(map: "slug") @db.VarChar(350)
+  model                    String?                    @db.VarChar(200)
+  short_description        String?                    @db.VarChar(500)
+  description              String?                    @db.LongText
+  thumbnail_url            String?                    @db.VarChar(500)
+  status                   products_status            @default(DRAFT)
+  is_featured              Boolean                    @default(false)
+  deleted_at               DateTime?                  @db.DateTime(0)
+  created_at               DateTime                   @default(now()) @db.DateTime(0)
+  updated_at               DateTime                   @default(now()) @db.DateTime(0)
+  customer_favorites       customer_favorites[]
+  inventory_movements      inventory_movements[]
+  product_attribute_values product_attribute_values[]
+  product_identifiers      product_identifiers[]
+  product_images           product_images[]
+  product_inventory        product_inventory[]
+  product_prices           product_prices?
+  categories               categories                 @relation(fields: [category_id], references: [id], onUpdate: Restrict, map: "products_ibfk_1")
+  brands                   brands?                    @relation(fields: [brand_id], references: [id], onUpdate: Restrict, map: "products_ibfk_2")
+  units                    units?                     @relation(fields: [unit_id], references: [id], onUpdate: Restrict, map: "products_ibfk_3")
+  quote_request_items      quote_request_items[]
+  stock_notifications      stock_notifications[]
+
+  @@index([brand_id], map: "idx_products_brand")
+  @@index([category_id], map: "idx_products_category")
+  @@index([name], map: "idx_products_name")
+  @@index([status], map: "idx_products_status")
+  @@index([unit_id], map: "unit_id")
+}
+
+model quote_request_items {
+  id                    BigInt         @id @default(autoincrement()) @db.UnsignedBigInt
+  quote_request_id      BigInt         @db.UnsignedBigInt
+  product_id            BigInt?        @db.UnsignedBigInt
+  product_name_snapshot String         @db.VarChar(300)
+  part_number_snapshot  String?        @db.VarChar(200)
+  quantity              Int            @default(1)
+  quoted_unit_price     Decimal?       @db.Decimal(18, 2)
+  note                  String?        @db.Text
+  created_at            DateTime       @default(now()) @db.DateTime(0)
+  quote_requests        quote_requests @relation(fields: [quote_request_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "quote_request_items_ibfk_1")
+  products              products?      @relation(fields: [product_id], references: [id], onUpdate: Restrict, map: "quote_request_items_ibfk_2")
+
+  @@index([product_id], map: "product_id")
+  @@index([quote_request_id], map: "quote_request_id")
+}
+
+model quote_requests {
+  id                  BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  quote_code          String                @unique(map: "quote_code") @db.VarChar(50)
+  customer_id         BigInt                @db.UnsignedBigInt
+  customer_name       String?               @db.VarChar(200)
+  customer_phone      String?               @db.VarChar(30)
+  customer_email      String?               @db.VarChar(150)
+  company_name        String?               @db.VarChar(200)
+  message             String?               @db.Text
+  status              quote_requests_status @default(PENDING)
+  assigned_admin_id   BigInt?               @db.UnsignedBigInt
+  admin_note          String?               @db.Text
+  quoted_total        Decimal?              @db.Decimal(18, 2)
+  currency            String                @default("VND") @db.Char(3)
+  created_at          DateTime              @default(now()) @db.DateTime(0)
+  updated_at          DateTime              @default(now()) @db.DateTime(0)
+  quote_request_items quote_request_items[]
+  customers           customers             @relation(fields: [customer_id], references: [id], onUpdate: Restrict, map: "quote_requests_ibfk_1")
+  app_admins          app_admins?           @relation(fields: [assigned_admin_id], references: [id], onUpdate: Restrict, map: "quote_requests_ibfk_2")
+
+  @@index([assigned_admin_id], map: "assigned_admin_id")
+  @@index([customer_id], map: "idx_quote_customer")
+  @@index([status], map: "idx_quote_status")
+}
+
+model role_permissions {
+  role_id           BigInt            @db.UnsignedBigInt
+  permission_id     BigInt            @db.UnsignedBigInt
+  admin_roles       admin_roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "role_permissions_ibfk_1")
+  admin_permissions admin_permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "role_permissions_ibfk_2")
+
+  @@id([role_id, permission_id])
+  @@index([permission_id], map: "permission_id")
+}
+
+model stock_notifications {
+  id          BigInt                     @id @default(autoincrement()) @db.UnsignedBigInt
+  customer_id BigInt                     @db.UnsignedBigInt
+  product_id  BigInt                     @db.UnsignedBigInt
+  status      stock_notifications_status @default(WAITING)
+  notified_at DateTime?                  @db.DateTime(0)
+  created_at  DateTime                   @default(now()) @db.DateTime(0)
+  customers   customers                  @relation(fields: [customer_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "stock_notifications_ibfk_1")
+  products    products                   @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "stock_notifications_ibfk_2")
+
+  @@unique([customer_id, product_id], map: "uq_stock_notification")
+  @@index([product_id], map: "product_id")
+}
+
+model units {
+  id         BigInt     @id @default(autoincrement()) @db.UnsignedBigInt
+  name       String     @db.VarChar(100)
+  symbol     String     @db.VarChar(30)
+  created_at DateTime   @default(now()) @db.DateTime(0)
+  products   products[]
+}
+
+model warehouses {
+  id                  BigInt                @id @default(autoincrement()) @db.UnsignedBigInt
+  name                String                @db.VarChar(150)
+  code                String                @unique(map: "code") @db.VarChar(50)
+  address             String?               @db.VarChar(500)
+  is_active           Boolean               @default(true)
+  created_at          DateTime              @default(now()) @db.DateTime(0)
+  inventory_movements inventory_movements[]
+  product_inventory   product_inventory[]
+}
+
+enum product_identifiers_identifier_type {
+  SKU
+  PART_NUMBER
+  MPN
+  EAN
+  UPC
+  OTHER
+}
+
+enum product_prices_price_visibility {
+  HIDDEN
+  PUBLIC
+  ON_REQUEST
+}
+
+enum inventory_movements_movement_type {
+  IMPORT
+  EXPORT
+  ADJUSTMENT
+  RETURN
+  DAMAGE
+}
+
+enum product_attributes_data_type {
+  TEXT
+  NUMBER
+  BOOLEAN
+  SELECT
+  MULTI_SELECT
+}
+
+enum stock_notifications_status {
+  WAITING
+  NOTIFIED
+  CANCELLED
+}
+
+enum app_admins_status {
+  ACTIVE
+  INACTIVE
+  BLOCKED
+}
+
+enum customers_status {
+  ACTIVE
+  BLOCKED
+}
+
+enum quote_requests_status {
+  PENDING
+  PROCESSING
+  QUOTED
+  APPROVED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum products_status {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  OUT_OF_STOCK
+  DISCONTINUED
+}
