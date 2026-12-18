@@ -39,7 +39,7 @@ const knownBrands = [
   "Lexar", "Kingston", "Crucial", "Micron", "Broadcom", "Leadtek", "NVIDIA",
   "Intel", "AMD", "Microsoft", "Autodesk", "Adobe", "Corel", "SketchUp",
   "VMware", "Veeam", "V-Color", "Apacer", "Toshiba", "Kioxia", "SanDisk",
-  "Transcend", "HP", "Hynix"
+  "Transcend", "HP", "Hynix", "WD"
 ].sort((a, b) => b.length - a.length);
 
 function findBrandAtStart(text: string): string | undefined {
@@ -48,7 +48,9 @@ function findBrandAtStart(text: string): string | undefined {
     const token = normalize(brand);
     if (normalized === token || normalized.startsWith(token + " ")) {
       if (brand === "HP" && normalized.startsWith("hpe ")) continue;
-      return brand === "Hynix" ? "SK hynix" : brand;
+      if (brand === "Hynix") return "SK hynix";
+      if (brand === "WD") return "Western Digital";
+      return brand;
     }
   }
   return undefined;
@@ -92,6 +94,10 @@ function detectBrandCandidate(name: string, family: string): { brand?: string; s
     if (/windows|sql server|microsoft office|\boffice\b/i.test(name)) return { brand: "Microsoft", source: "SOFTWARE_PUBLISHER_RULE" };
     if (/autocad|revit|inventor|3ds max/i.test(name)) return { brand: "Autodesk", source: "SOFTWARE_PUBLISHER_RULE" };
     if (/photoshop|acrobat|creative cloud/i.test(name)) return { brand: "Adobe", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/vmware/i.test(name)) return { brand: "VMware", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/veeam/i.test(name)) return { brand: "Veeam", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/coreldraw/i.test(name)) return { brand: "Corel", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/sketchup/i.test(name)) return { brand: "SketchUp", source: "SOFTWARE_PUBLISHER_RULE" };
   }
   return {};
 }
