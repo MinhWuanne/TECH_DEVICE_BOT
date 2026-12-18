@@ -63,7 +63,7 @@ function productCard(product: any, index: number) {
   }
   const priority = priorities.find(([pattern]) => pattern.test(category))?.[1] ?? [];
   const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú"]);
-  const orderedNames = [...priority, ...values.keys().filter(name => !priority.includes(name))];
+  const orderedNames = [...priority, ...[...values.keys()].filter(name => !priority.includes(name))];
   const specs = orderedNames.filter(name => values.has(name) && !hidden.has(name)).slice(0, 4)
     .map(name => `${name}: ${values.get(name)}`);
   const partNumber = (product.product_identifiers ?? [])
