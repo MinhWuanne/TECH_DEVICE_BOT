@@ -73,7 +73,7 @@ function detectBrandCandidate(name: string, family: string): { brand?: string; s
     "card man hinh", "card do hoa", "card hba", "card mang", "card",
     "bo nguon", "bo luu dien", "ups", "may chu", "may tinh xach tay",
     "may tinh de ban", "may tram", "laptop", "notebook",
-    "thiet bi chuyen mach", "switch", "may in", "man hinh", "tan nhiet",
+    "thiet bi chuyen mach", "thiet bi tuong lua", "switch", "may in", "man hinh", "tan nhiet",
     "bo vi xu ly", "cpu"
   ];
   for (const prefix of prefixes.sort((a, b) => b.length - a.length)) {
