@@ -62,7 +62,7 @@ function productCard(product: any, index: number) {
     if (name && value !== null && value !== undefined && String(value).trim()) values.set(name, String(value));
   }
   const priority = priorities.find(([pattern]) => pattern.test(category))?.[1] ?? [];
-  const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị"]);
+  const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị", "Nguồn nhận diện thương hiệu"]);
   const orderedNames = [...priority, ...[...values.keys()].filter(name => !priority.includes(name))];
   const specs = orderedNames.filter(name => values.has(name) && !hidden.has(name)).slice(0, 4)
     .map(name => `${name}: ${values.get(name)}`);
