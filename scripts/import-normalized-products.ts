@@ -213,7 +213,9 @@ async function main() {
 
   const identifiersByProduct = new Map<string, Array<{ type: ReturnType<typeof toIdentifierType>; value: string; primary: boolean }>>();
   for (const product of products) {
-    const values = [{ type: "SKU" as const, value: product.internalSku || product.productId, primary: true }];
+    const values: Array<{ type: ReturnType<typeof toIdentifierType>; value: string; primary: boolean }> = [
+      { type: "SKU", value: product.internalSku || product.productId, primary: true }
+    ];
     if (product.partNumber) values.push({ type: "PART_NUMBER", value: product.partNumber, primary: false });
     identifiersByProduct.set(product.productId, values);
   }
