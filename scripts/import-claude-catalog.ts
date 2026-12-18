@@ -20,7 +20,7 @@ function readRows(): Row[] {
 }
 function isNote(r: Row) {
   const t = (s(r.n) + " " + s(r.raw) + " " + s(r.nt)).toLocaleLowerCase("vi");
-  return /ups\\s*bh\\s*36\\s*tháng\\s*cấp\\s*co\\s*\\/?\\s*cq/.test(t) || (/cấp\\s*co\\s*\\/?\\s*cq/.test(t) && /bh\\s*36\\s*tháng/.test(t));
+  return /ups\s*bh\s*36\s*tháng\s*cấp\s*co\s*\/?\s*cq/.test(t) || (/cấp\s*co\s*\/?\s*cq/.test(t) && /bh\s*36\s*tháng/.test(t));
 }
 function canonicalRow(r: Row) {
   // The HTML "i" field is only a display index, not product data.
