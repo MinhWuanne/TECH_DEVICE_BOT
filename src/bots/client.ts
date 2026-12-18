@@ -139,10 +139,17 @@ export function createClientBot() {
 
   async function showCategories(ctx: any) {
     const categories = await listCategories();
-    const buttons = categories.filter(c => c._count.products > 0).slice(0, 40)
-      .map(c => [Markup.button.callback(`${c.name} · ${c._count.products}`, `cat:${c.id}`)]);
+    const roots = categories.filter(category => !category.parent_id && category.categories?.length);
+    const buttons = roots.slice(0, 40).map(category => {
+      const count = category.categories.reduce((sum: number, child: any) => sum + child._count.products, 0);
+      return [Markup.button.callback(`${category.name} · ${count}`, `catgroup:${category.id}`)];
+    });
+    // Compatibility: also show any legacy top-level category that has products directly.
+    categories.filter(category => !category.parent_id && !category.categories?.length && category._count.products > 0)
+      .slice(0, Math.max(0, 40 - buttons.length))
+      .forEach(category => buttons.push([Markup.button.callback(`${category.name} · ${category._count.products}`, `cat:${category.id}`)]));
     buttons.push([Markup.button.callback("⌂ Trang chủ", "menu:home")]);
-    await sendOrEdit(ctx, "<b>📂 DANH MỤC SẢN PHẨM</b>\nChọn danh mục để xem sản phẩm. Bạn có thể lọc tiếp theo thông số kỹ thuật.", Markup.inlineKeyboard(buttons));
+    await sendOrEdit(ctx, "<b>📂 DANH MỤC SẢN PHẨM</b>\nChọn nhóm hàng, sau đó chọn loại sản phẩm cụ thể.", Markup.inlineKeyboard(buttons));
   }
 
   async function showResults(ctx: any, userId: number, page = 1) {
@@ -256,6 +263,20 @@ export function createClientBot() {
     const buttons = rows.map(row => [Markup.button.callback(`🔎 ${row.keyword.slice(0, 35)} · ${row.result_count}`, `hist:${row.id}`)]);
     buttons.push([Markup.button.callback("⌂ Trang chủ", "menu:home")]);
     return sendOrEdit(ctx, "🕘 <b>LỊCH SỬ TÌM KIẾM</b>\nChọn một từ khóa để tìm lại:", Markup.inlineKeyboard(buttons));
+  });
+
+  bot.action(/^catgroup:(\d+)$/, async ctx => {
+    await ctx.answerCbQuery();
+    const categories = await listCategories();
+    const parent = categories.find(category => category.id === BigInt(ctx.match[1]));
+    if (!parent) return sendOrEdit(ctx, "Không tìm thấy nhóm danh mục.", mainMenu());
+    const children = (parent.categories ?? []).filter((child: any) => child._count.products > 0);
+    const buttons = children.map((child: any) => [
+      Markup.button.callback(`${child.name} · ${child._count.products}`, `cat:${child.id}`)
+    ]);
+    buttons.push([Markup.button.callback("⬅️ Danh mục chính", "menu:categories")]);
+    buttons.push([Markup.button.callback("⌂ Trang chủ", "menu:home")]);
+    return sendOrEdit(ctx, `<b>📂 ${escapeHtml(parent.name)}</b>\nChọn loại sản phẩm:`, Markup.inlineKeyboard(buttons));
   });
 
   bot.action(/^cat:(\d+)$/, async ctx => {
