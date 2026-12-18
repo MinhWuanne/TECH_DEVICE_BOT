@@ -20,14 +20,45 @@ function readRows(): Row[] {
 }
 function isNote(r: Row) {
   const t = (s(r.n) + " " + s(r.raw) + " " + s(r.nt)).toLocaleLowerCase("vi");
-  return /ups\s*bh\s*36\s*tháng\s*cấp\s*co\s*\/?\s*cq/.test(t) || (/cấp\s*co\s*\/?\s*cq/.test(t) && /bh\s*36\s*tháng/.test(t));
+  return /ups\\s*bh\\s*36\\s*tháng\\s*cấp\\s*co\\s*\\/?\\s*cq/.test(t) || (/cấp\\s*co\\s*\\/?\\s*cq/.test(t) && /bh\\s*36\\s*tháng/.test(t));
+}
+function canonicalRow(r: Row) {
+  // The HTML "i" field is only a display index, not product data.
+  const sort = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(sort);
+    if (value && typeof value === "object") {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => [k, sort(v)])
+      );
+    }
+    return value;
+  };
+  const { i: _displayIndex, ...data } = r as Row & { i?: number };
+  return JSON.stringify(sort(data));
 }
 async function main() {
   const all = readRows();
-  const rows = all.filter(r => s(r.n) && !isNote(r));
-  if (new Set(rows.map(keyOf)).size !== rows.length) throw new Error("Khóa nguồn bị trùng; dừng để tránh nhập trùng.");
+  const eligible = all.filter(r => s(r.n) && !isNote(r));
+  const unique = new Map<string, Row>();
+  let duplicateExact = 0;
+  for (const row of eligible) {
+    const key = keyOf(row);
+    const previous = unique.get(key);
+    if (!previous) {
+      unique.set(key, row);
+      continue;
+    }
+    if (canonicalRow(previous) !== canonicalRow(row)) {
+      throw new Error("Khóa nguồn trùng nhưng nội dung khác nhau; dừng để đối soát: " + s(row.n) + " (khóa " + key + ").");
+    }
+    duplicateExact++;
+    console.warn("Loại bản ghi trùng hoàn toàn: " + s(row.n) + " (giữ bản ghi xuất hiện trước).");
+  }
+  const rows = [...unique.values()];
   console.log("===== CLAUDE CATALOG =====");
-  console.log("Dòng HTML: " + all.length + " | Sản phẩm: " + rows.length + " | Ghi chú/dịch vụ bị loại: " + (all.length-rows.length));
+  console.log("Dòng HTML: " + all.length + " | Sản phẩm duy nhất: " + rows.length + " | Bản ghi trùng hoàn toàn loại bỏ: " + duplicateExact + " | Ghi chú/dịch vụ bị loại: " + (all.length-eligible.length));
   console.log("Nhóm cấp 1: " + new Set(rows.map(r => s(r.l1) || "Sản phẩm khác")).size + " | Nhóm cấp 2: " + new Set(rows.map(r => s(r.l1)+"::"+(s(r.l2)||"Sản phẩm khác"))).size);
   console.log(commit ? "CHẾ ĐỘ GHI DB (--commit)" : "DRY RUN: chưa ghi MariaDB.");
   if (!commit) return;
