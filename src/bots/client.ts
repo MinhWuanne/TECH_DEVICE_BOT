@@ -53,7 +53,8 @@ function attributeNeedsReview(row: any): boolean {
 }
 
 function productCard(product: any, index: number) {
-  const category = String(product.categories?.name ?? "").toLocaleLowerCase("vi");
+  const family = String((product.product_attribute_values ?? []).find((row: any) => row.product_attributes?.name === "Họ sản phẩm")?.value_text ?? "");
+  const category = `${product.categories?.name ?? ""} ${family}`.toLocaleLowerCase("vi");
   const priorities: Array<[RegExp, string[]]> = [
     [/lưu trữ|storage|ssd|hdd/, ["Dung lượng", "Loại ổ", "Chuẩn kết nối", "Tốc độ giao tiếp", "Kích thước / Form Factor", "Phân loại sử dụng", "RPM", "DWPD"]],
     [/bộ nhớ|ram|memory/, ["Dung lượng", "Chuẩn bộ nhớ", "Bus", "Loại bộ nhớ", "ECC", "Rank", "Form Factor"]],
