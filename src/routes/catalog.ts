@@ -18,13 +18,24 @@ async function adminContext(request: any) {
 }
 
 // Public DTO: never serialize raw Prisma objects or internal prices/identifiers.
+function attributeNeedsReview(valueJson: unknown): boolean {
+  if (typeof valueJson !== "string" || !valueJson) return false;
+  try {
+    const metadata = JSON.parse(valueJson);
+    return Array.isArray(metadata) && metadata.some((item: any) => item?.verification_status === "NEEDS_REVIEW");
+  } catch {
+    return false;
+  }
+}
+
 function toPublicProduct(product: any) {
   const price = product.product_prices;
   const publicPrice = price?.price_visibility === "PUBLIC" && price.price !== null;
   const privateAttributeNames = new Set(["Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị", "Nguồn nhận diện thương hiệu"]);
   const attributes = (product.product_attribute_values ?? []).map((row: any) => ({
     name: row.product_attributes?.name,
-    value: row.value_text ?? row.value_number ?? row.value_boolean
+    value: row.value_text ?? row.value_number ?? row.value_boolean,
+    needs_review: attributeNeedsReview(row.value_json)
   })).filter((row: any) => row.name && !privateAttributeNames.has(row.name)
     && row.value !== null && row.value !== undefined && String(row.value).trim());
   const identifiers = (product.product_identifiers ?? [])
