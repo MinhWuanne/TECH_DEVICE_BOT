@@ -56,7 +56,7 @@ async function main() {
     const a=await prisma.product_attributes.upsert({where:{code},update:{name,data_type:"TEXT",is_active:true,is_filterable:true},create:{code,name,data_type:"TEXT",is_active:true,is_filterable:true}});
     attrs.set(code,a.id); return a.id;
   }
-  let created=0,updated=0,conflicts=0,failed=0;
+  let created=0,updated=0,skippedExisting=0,conflicts=0,failed=0;
   for (const r of rows) {
     const name=s(r.n).slice(0,300), key=keyOf(r), sku="CLAUDE-"+key;
     try {
@@ -64,6 +64,12 @@ async function main() {
       const categoryId=await category(s(r.l2)||"Sản phẩm khác",parent,"l2");
       const brandId=await brand(s(r.b));
       const owner=await prisma.product_identifiers.findFirst({where:{identifier_type:"SKU",identifier_value:sku},select:{product_id:true}});
+      // Conservative guard for an earlier import using a different SKU scheme.
+      // Do not auto-merge by name/P-N; skip and leave the candidate for review.
+      if (!owner) {
+        const candidate=await prisma.products.findFirst({where:{name,brand_id:brandId,deleted_at:null},select:{id:true}});
+        if (candidate) { skippedExisting++; console.warn("Bỏ qua để đối soát sản phẩm đã tồn tại: "+name+" (ID "+candidate.id+")"); continue; }
+      }
       await prisma.$transaction(async tx => {
         const product=owner ? await tx.products.update({where:{id:owner.product_id},data:{name,category_id:categoryId,...(brandId?{brand_id:brandId}:{}),description:s(r.raw)||name,short_description:(s(r.sp)||name).slice(0,490),model:s(r.p)||undefined,status:"ACTIVE"}}) : await tx.products.create({data:{name,slug:slug(name,key),category_id:categoryId,brand_id:brandId,description:s(r.raw)||name,short_description:(s(r.sp)||name).slice(0,490),model:s(r.p)||null,status:"ACTIVE",product_prices:{create:{price_visibility:"HIDDEN"}},product_inventory:{create:{warehouse_id:warehouse.id,quantity:0}}}});
         if (!owner) await tx.product_identifiers.create({data:{product_id:product.id,identifier_type:"SKU",identifier_value:sku,is_primary:true}});
@@ -87,7 +93,7 @@ async function main() {
       if(owner) updated++; else created++;
     } catch(e) { failed++; console.error("Lỗi "+name+": "+(e instanceof Error?e.message:String(e))); }
   }
-  console.log("Tạo mới: "+created+" | Cập nhật bằng SKU nguồn: "+updated+" | Mã định danh trùng bị bỏ qua: "+conflicts+" | Lỗi: "+failed);
+  console.log("Tạo mới: "+created+" | Cập nhật bằng SKU nguồn: "+updated+" | Bỏ qua để đối soát: "+skippedExisting+" | Mã định danh trùng bị bỏ qua: "+conflicts+" | Lỗi: "+failed);
   console.log("Không xóa sản phẩm; không ghi đè giá/tồn kho; tồn kho mới = 0.");
   if(failed) process.exitCode=2;
 }
