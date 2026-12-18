@@ -75,7 +75,7 @@ function productCard(product: any, index: number) {
     ...(specs.length ? [`⚙️ ${escapeHtml(specs.join(" · "))}`] : []),
     `📦 Tồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 
 function resultKeyboard(items: any[], page: number, pages: number, hasFilters: boolean) {
