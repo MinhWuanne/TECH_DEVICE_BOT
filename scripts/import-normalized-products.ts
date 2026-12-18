@@ -253,7 +253,8 @@ async function main() {
               data: {
                 name: product.name, category_id: categoryId,
                 ...(brandId ? { brand_id: brandId } : {}),
-                model: product.model ?? null, description: product.originalName,
+                ...(product.model ? { model: product.model } : {}),
+                description: product.originalName,
                 short_description: (product.shortDescription || product.name).slice(0, 490),
                 updated_at: new Date()
               }
