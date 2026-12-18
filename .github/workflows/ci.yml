@@ -7,6 +7,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      # Prisma validate only needs a syntactically valid URL; CI does not connect to MariaDB.
+      DATABASE_URL: mysql://ci:ci@127.0.0.1:3306/tech_device_bot
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

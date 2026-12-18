@@ -42,19 +42,51 @@ function stockOf(product: any) {
   return (product.product_inventory ?? []).reduce((sum: number, row: any) => sum + row.quantity, 0);
 }
 
+function attributeNeedsReview(row: any): boolean {
+  if (!row?.value_json) return false;
+  try {
+    const metadata = JSON.parse(row.value_json);
+    return Array.isArray(metadata) && metadata.some(item => item?.verification_status === "NEEDS_REVIEW");
+  } catch {
+    return false;
+  }
+}
+
 function productCard(product: any, index: number) {
-  const preferred = ["Dung lượng", "Chuẩn kết nối", "Tốc độ", "Phân loại sử dụng", "Kích thước / Form Factor", "Chuẩn bộ nhớ", "Loại bộ nhớ", "Tốc độ mạng"];
+  const family = String((product.product_attribute_values ?? []).find((row: any) => row.product_attributes?.name === "Họ sản phẩm")?.value_text ?? "");
+  const category = `${product.categories?.name ?? ""} ${family}`.toLocaleLowerCase("vi");
+  const priorities: Array<[RegExp, string[]]> = [
+    [/lưu trữ|storage|ssd|hdd/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/bộ nhớ|ram|memory/, ["Dung lượng", "Chuẩn RAM", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/vi xử lý|cpu|processor/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Dung lượng"]],
+    [/card mở rộng|gpu|đồ họa/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/mạng|network/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/nguồn|ups|psu/, ["Tốc độ / công suất", "Giao tiếp / chuẩn", "Kích thước / form factor"]],
+    [/máy chủ|server|máy tính/, ["Dung lượng", "Chuẩn RAM", "Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/phần mềm|bản quyền|software|license/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/ngoại vi|máy in|scanner|màn hình|printer|monitor|peripheral/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]]
+  ];
   const values = new Map<string, string>();
+  const reviewAttributes = new Set<string>();
   for (const row of product.product_attribute_values ?? []) {
     const name = row.product_attributes?.name;
     const value = row.value_text ?? row.value_number ?? row.value_boolean;
-    if (name && value !== null && value !== undefined && String(value).trim()) values.set(name, String(value));
+    if (name && value !== null && value !== undefined && String(value).trim()) {
+      values.set(name, String(value));
+      if (attributeNeedsReview(row)) reviewAttributes.add(name);
+    }
   }
-  const specs = preferred.filter(name => values.has(name)).slice(0, 4)
-    .map(name => `${name}: ${values.get(name)}`);
+  const priority = priorities.find(([pattern]) => pattern.test(category))?.[1] ?? [];
+  const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị", "Nguồn nhận diện thương hiệu"]);
+  const orderedNames = [...priority, ...[...values.keys()].filter(name => !priority.includes(name))];
+  const specs = orderedNames.filter(name => values.has(name) && !hidden.has(name)).slice(0, 4)
+    .map(name => `${name}: ${values.get(name)}${reviewAttributes.has(name) ? " ⚠️" : ""}`);
+  const partNumber = (product.product_identifiers ?? [])
+    .find((item: any) => item.identifier_type === "PART_NUMBER")?.identifier_value;
   const lines = [
     `<b>${index + 1}. ${escapeHtml(String(product.name).slice(0, 175))}</b>`,
     `<i>${escapeHtml(product.brands?.name || "Đang cập nhật thương hiệu")} · ${escapeHtml(product.categories?.name || "Sản phẩm khác")}</i>`,
+    ...(partNumber ? [`Mã P/N: <code>${escapeHtml(partNumber)}</code>`] : []),
     ...(specs.length ? [`⚙️ ${escapeHtml(specs.join(" · "))}`] : []),
     `📦 Tồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`
   ];
@@ -302,19 +334,26 @@ export function createClientBot() {
     const product = await getProduct(BigInt(ctx.match[1]), true);
     if (!product) return sendOrEdit(ctx, "Sản phẩm không còn được công khai.", mainMenu());
     const attributeMap = new Map<string, string>();
+    const reviewAttributes = new Set<string>();
     for (const row of product.product_attribute_values) {
       const key = row.product_attributes.name;
       const value = row.value_text ?? row.value_number ?? row.value_boolean;
-      if (value !== null && value !== undefined) attributeMap.set(key, String(value));
+      if (value !== null && value !== undefined) {
+        attributeMap.set(key, String(value));
+        if (attributeNeedsReview(row)) reviewAttributes.add(key);
+      }
     }
     const partNumber = product.product_identifiers.find((row: any) => row.identifier_type === "PART_NUMBER")?.identifier_value;
     const sku = product.product_identifiers.find((row: any) => row.identifier_type === "SKU")?.identifier_value;
-    const hiddenAttributes = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm"]);
+    const unclassifiedCodes = product.product_identifiers
+      .filter((row: any) => row.identifier_type === "OTHER")
+      .map((row: any) => row.identifier_value).slice(0, 8);
+    const hiddenAttributes = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị"]);
     const attributes = [...attributeMap.entries()]
       .filter(([name]) => !hiddenAttributes.has(name))
-      .map(([name, value]) => `• ${escapeHtml(name)}: ${escapeHtml(value)}`)
+      .map(([name, value]) => `• ${reviewAttributes.has(name) ? "⚠️ " : ""}${escapeHtml(name)}: ${escapeHtml(value)}${reviewAttributes.has(name) ? " (cần xác minh)" : ""}`)
       .join("\n");
-    const detail = `<b>${escapeHtml(product.name)}</b>\n\n<b>THÔNG TIN SẢN PHẨM</b>\nDanh mục: ${escapeHtml(product.categories?.name || "Sản phẩm khác")}\nThương hiệu: ${escapeHtml(product.brands?.name || "Đang cập nhật")}\nModel: ${escapeHtml(product.model || "Chưa cập nhật")}\nP/N: <code>${escapeHtml(partNumber || "Chưa cập nhật")}</code>\nMã nội bộ: <code>${escapeHtml(sku || "Chưa cập nhật")}</code>\nCam kết: ${escapeHtml(attributeMap.get("Cam kết") || "Không có thông tin bổ sung")}\nTình trạng: <b>${escapeHtml(attributeMap.get("Tình trạng") || "Mới 100%")}</b>\n\n<b>THÔNG SỐ KỸ THUẬT</b>\n${attributes || "Chưa cập nhật"}\n\nTồn kho: <b>${product.total_stock}</b>\nGiá: <b>${escapeHtml(priceLabel(product))}</b>\n\n<b>MÔ TẢ GỐC</b>\n${escapeHtml(String(product.description || "Chưa có mô tả").slice(0, 700))}`;
+    const detail = `<b>${escapeHtml(product.name)}</b>\n\n<b>THÔNG TIN SẢN PHẨM</b>\nDanh mục: ${escapeHtml(product.categories?.name || "Sản phẩm khác")}\nThương hiệu: ${escapeHtml(product.brands?.name || "Đang cập nhật")}\nModel: ${escapeHtml(product.model || "Chưa cập nhật")}\nP/N: <code>${escapeHtml(partNumber || "Chưa xác minh")}</code>\n${unclassifiedCodes.length ? `Mã tham khảo (chưa phân loại): <code>${escapeHtml(unclassifiedCodes.join(", "))}</code>\n` : ""}Mã nội bộ: <code>${escapeHtml(sku || "Chưa cập nhật")}</code>\nCam kết: ${escapeHtml(attributeMap.get("Cam kết") || "Chưa tách riêng; xem mô tả gốc")}\nTình trạng: <b>${escapeHtml(attributeMap.get("Tình trạng") || "Mới 100%")}</b>\n\n<b>THÔNG SỐ KỸ THUẬT</b>\n${reviewAttributes.size ? "⚠️ Một số thông số được trích xuất từ mô tả nguồn và cần xác minh.\n" : ""}${attributes || "Chưa cập nhật"}\n\nTồn kho: <b>${product.total_stock}</b>\nGiá: <b>${escapeHtml(priceLabel(product))}</b>\n\n<b>MÔ TẢ GỐC</b>\n${escapeHtml(String(product.description || "Chưa có mô tả").slice(0, 700))}`;
     const keyboard = Markup.inlineKeyboard([
       [Markup.button.callback("🧾 Yêu cầu báo giá", `quote:${product.id}`), Markup.button.callback("❤️ Yêu thích", `fav:${product.id}`)],
       [Markup.button.callback("⬅️ Quay lại kết quả", "page:1"), Markup.button.callback("⌂ Trang chủ", "menu:home")]
