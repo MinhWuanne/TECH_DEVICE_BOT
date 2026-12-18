@@ -10,7 +10,7 @@ const commit = process.argv.includes("--commit");
 const s = (v: unknown) => String(v ?? "").trim();
 const attrCode = (v: string) => "claude_" + (slugify(v).replace(/-/g, "_").slice(0, 85) || "attribute");
 const keyOf = (r: Row) => createHash("sha256").update([r.l1,r.l2,r.b,r.n,r.p,r.raw].map(s).join("|").toLocaleLowerCase("vi")).digest("hex").slice(0,24);
-const slug = (name: string, suffix: string) => (slugify(name).slice(0,250) + "-" + suffix).slice(0,350);
+const slug = (name: string, suffix: string) => (slugify(name).slice(0,145) + "-" + suffix).slice(0,180);
 function readRows(): Row[] {
   if (!existsSync(file)) throw new Error("Không tìm thấy file HTML: " + file);
   const html = readFileSync(file, "utf8");
