@@ -31,11 +31,35 @@ const normalize = (value: string) => value.normalize("NFD")
 
 const slugify = (value: string) => normalize(value).replace(/\s+/g, "-").slice(0, 280) || "san-pham";
 
+const headerAliases: Record<string, string[]> = {
+  STT_goc: ["STT nguồn", "STT gốc", "STT", "Source ID"],
+  Ten_hien_thi: ["Tên hiển thị", "Tên sản phẩm chuẩn", "Tên sản phẩm", "Tên"],
+  Danh_muc_chuan: ["Danh mục chuẩn", "Danh mục", "Nhóm danh mục"],
+  Loai_san_pham_chuan: ["Loại sản phẩm chuẩn", "Loại sản phẩm", "Nhóm sản phẩm"],
+  Mo_ta_chi_tiet_goc: ["Mô tả chi tiết gốc", "Mô tả gốc", "Mô tả nguồn", "Mô tả"],
+  Thuong_hieu: ["Thương hiệu", "Hãng"],
+  Model_trich_xuat: ["Model trích xuất", "Model"],
+  Part_Number_Ma_hang: ["Part Number", "P/N", "Mã hàng", "Mã sản phẩm"],
+  Tinh_trang_hang: ["Tình trạng hàng", "Tình trạng sản phẩm", "Tình trạng"],
+  Cam_ket_Thong_tin_bo_sung: ["Cam kết", "Thông tin bổ sung", "Cam kết / thông tin bổ sung"],
+  Dung_luong: ["Dung lượng", "Capacity"],
+  Don_vi: ["Đơn vị", "Unit"],
+  Chuan_ket_noi: ["Chuẩn kết nối", "Giao tiếp", "Interface"],
+  Toc_do: ["Tốc độ", "Bus", "Speed"],
+  Phan_loai_su_dung: ["Phân loại sử dụng", "Workload"],
+  Kich_thuoc_Form_Factor: ["Kích thước / Form Factor", "Form Factor", "Kích thước"]
+};
+
 function valueOf(row: ExcelJS.Row, headers: Map<string, number>, name: string): string {
-  const index = headers.get(name);
-  if (!index) return "";
-  const cell = row.getCell(index);
-  return String(cell.text || cell.value || "").trim();
+  const candidates = [name, ...(headerAliases[name] ?? [])];
+  for (const candidate of candidates) {
+    const index = headers.get(normalize(candidate));
+    if (!index) continue;
+    const cell = row.getCell(index);
+    const value = String(cell.text || cell.value || "").trim();
+    if (value) return value;
+  }
+  return "";
 }
 
 function detectBrand(raw: string): string | undefined {
@@ -87,20 +111,26 @@ function resolveCategory(raw: string, suggested: string): string {
 function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
   const headerRow = sheet.getRow(1);
   const headers = new Map<string, number>();
-  headerRow.eachCell((cell, col) => headers.set(String(cell.text || cell.value || "").trim(), col));
+  headerRow.eachCell((cell, col) => headers.set(normalize(String(cell.text || cell.value || "")), col));
   const required = ["STT_goc", "Ten_hien_thi", "Danh_muc_chuan", "Loai_san_pham_chuan", "Mo_ta_chi_tiet_goc"];
-  for (const key of required) if (!headers.has(key)) throw new Error(`Thiếu cột bắt buộc trong Excel: ${key}`);
+  for (const key of required) {
+    if (!valueOf(sheet.getRow(2), headers, key) && !headers.has(normalize(key))) {
+      const aliases = headerAliases[key] ?? [];
+      if (!aliases.some(alias => headers.has(normalize(alias)))) {
+        throw new Error(`Thiếu cột bắt buộc trong Excel: ${key}. Hãy kiểm tra sheet và tiêu đề cột.`);
+      }
+    }
+  }
 
   const products: RowProduct[] = [];
-  const seen = new Map<string, number>();
   for (let rowNo = 2; rowNo <= sheet.rowCount; rowNo++) {
     const row = sheet.getRow(rowNo);
     const raw = valueOf(row, headers, "Mo_ta_chi_tiet_goc");
     const name = valueOf(row, headers, "Ten_hien_thi");
     if (!raw || !name) continue;
-    const key = normalize(raw);
-    if (seen.has(key)) continue;
-    seen.set(key, rowNo);
+    const sourceNo = Number(valueOf(row, headers, "STT_goc")) || rowNo;
+    // STT 422 là ghi chú, không phải hàng hóa; giữ lại trong file nguồn nhưng không nhập catalog.
+    if (sourceNo === 422) continue;
 
     const category = resolveCategory(raw, valueOf(row, headers, "Danh_muc_chuan"));
     const attributes: Record<string, string> = {};
@@ -113,7 +143,10 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
     add("Phân loại sử dụng", valueOf(row, headers, "Phan_loai_su_dung"));
     add("Kích thước / Form Factor", valueOf(row, headers, "Kich_thuoc_Form_Factor"));
     add("Loại sản phẩm", valueOf(row, headers, "Loai_san_pham_chuan"));
-    add("Tình trạng", "Mới 100%");
+    const condition = sourceNo === 383
+      ? "Hàng tháo máy, bảo hành 12 tháng"
+      : valueOf(row, headers, "Tinh_trang_hang") || "Mới 100%";
+    add("Tình trạng", condition);
     add("Cam kết", valueOf(row, headers, "Cam_ket_Thong_tin_bo_sung"));
 
     const rawPn = valueOf(row, headers, "Part_Number_Ma_hang");
@@ -127,7 +160,6 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
     // Các chuỗi này là chuẩn RAM/socket/tốc độ, không phải mã Part Number.
     const looksLikeSpecification = /^(?:DDR[3-5](?:[- ]?\d{3,5})?|PC[2345]-\d{4,6}|FC-LGA\d+[A-Z]?|LGA\d{3,4}|SOCKET\s*\w+)$/i.test(resolvedPn);
     const pn = resolvedPn && !looksLikeSpecification ? resolvedPn : undefined;
-    const sourceNo = Number(valueOf(row, headers, "STT_goc")) || rowNo;
     products.push({
       sourceRow: rowNo,
       sourceNo,
@@ -138,7 +170,7 @@ function parseRows(sheet: ExcelJS.Worksheet): RowProduct[] {
       brand: valueOf(row, headers, "Thuong_hieu") || detectBrand(raw),
       model: valueOf(row, headers, "Model_trich_xuat") || undefined,
       partNumber: pn,
-      condition: "Mới 100%",
+      condition,
       commitment: valueOf(row, headers, "Cam_ket_Thong_tin_bo_sung") || undefined,
       attributes,
     });
@@ -160,8 +192,9 @@ async function main() {
   if (!existsSync(filePath)) throw new Error(`Không tìm thấy file Excel: ${filePath}`);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(filePath);
-  const sheet = workbook.getWorksheet("SAN_PHAM_CHUAN_HOA");
-  if (!sheet) throw new Error("Không tìm thấy sheet SAN_PHAM_CHUAN_HOA.");
+  const sheet = workbook.getWorksheet("SAN_PHAM_CHUAN")
+    ?? workbook.getWorksheet("SAN_PHAM_CHUAN_HOA");
+  if (!sheet) throw new Error("Không tìm thấy sheet SAN_PHAM_CHUAN hoặc SAN_PHAM_CHUAN_HOA.");
   const products = parseRows(sheet);
   const categoryCounts = Object.fromEntries([...new Set(products.map(p => p.category))]
     .map(category => [category, products.filter(p => p.category === category).length]));
@@ -234,12 +267,9 @@ async function main() {
       where: { identifier_type: "SKU", identifier_value: sku },
       select: { product_id: true }
     });
-    const existingByName = await prisma.products.findFirst({
-      where: { deleted_at: null, name: product.name }, select: { id: true }
-    });
-    // SKU theo STT gốc là khóa đồng bộ ổn định; không dùng P/N để gộp sản phẩm.
-    // Hai sản phẩm khác nhau có thể cùng/nhầm P/N trong dữ liệu nguồn.
-    const productId = existingBySku?.product_id ?? existingByName?.id ?? null;
+    // Chỉ SKU nguồn ổn định mới được phép ghép bản ghi khi đồng bộ.
+    // Không ghép theo tên hoặc P/N vì hai hàng hóa khác nhau có thể trùng tên/mã.
+    const productId = existingBySku?.product_id ?? null;
 
     const pnKey = product.partNumber ? normalize(product.partNumber).replace(/\s+/g, "") : "";
     const duplicatePnRow = pnKey ? seenPns.get(pnKey) : undefined;
@@ -303,7 +333,7 @@ async function main() {
           });
           await tx.product_attribute_values.upsert({
             where: { product_id_attribute_id: { product_id: item.id, attribute_id: attributeId } },
-            update: { value_text: attributeValue, value_number: null, value_boolean: null },
+            update: { value_text: attributeValue, value_number: null, value_boolean: null, value_json: null },
             create: { product_id: item.id, attribute_id: attributeId, value_text: attributeValue }
           });
         }
