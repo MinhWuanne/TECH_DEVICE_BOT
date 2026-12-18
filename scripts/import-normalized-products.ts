@@ -121,8 +121,9 @@ async function main() {
   const attributesSheet = workbook.getWorksheet("THUOC_TINH_SP");
   const identifiersSheet = workbook.getWorksheet("MA_DINH_DANH");
   const keywordsSheet = workbook.getWorksheet("TU_KHOA_TIM_KIEM");
-  if (!productsSheet || !attributesSheet || !identifiersSheet || !keywordsSheet) {
-    throw new Error("Workbook thiếu một trong các sheet bắt buộc: SAN_PHAM_CHUAN, THUOC_TINH_SP, MA_DINH_DANH, TU_KHOA_TIM_KIEM.");
+  const sourceSheet = workbook.getWorksheet("NGUON_GOC");
+  if (!productsSheet || !attributesSheet || !identifiersSheet || !keywordsSheet || !sourceSheet) {
+    throw new Error("Workbook thiếu sheet bắt buộc: SAN_PHAM_CHUAN, THUOC_TINH_SP, MA_DINH_DANH, TU_KHOA_TIM_KIEM hoặc NGUON_GOC.");
   }
 
   const products = parseProducts(readSheet(productsSheet));
@@ -130,6 +131,8 @@ async function main() {
   const attributeRows = readSheet(attributesSheet).filter(row => productMap.has(get(row, "product_id")));
   const identifierRows = readSheet(identifiersSheet).filter(row => productMap.has(get(row, "product_id")));
   const keywordRows = readSheet(keywordsSheet).filter(row => productMap.has(get(row, "product_id")));
+  const sourceRows = readSheet(sourceSheet);
+  const sourceByRowId = new Map(sourceRows.map(row => [Number(get(row, "source_row_id")), row]));
 
   const attributeGroups = new Map<string, { productId: string; code: string; name: string; values: string[]; metadata: any[] }>();
   for (const row of attributeRows) {
@@ -159,6 +162,7 @@ async function main() {
   console.log(`Thuộc tính nguồn: ${attributeRows.length}; nhóm thuộc tính sau gộp: ${attributeGroups.size}`);
   console.log(`Mã định danh: ${identifierRows.filter(r => get(r, "identifier_value")).length}`);
   console.log(`Từ khóa tìm kiếm: ${keywordRows.filter(r => get(r, "keyword")).length}`);
+  console.log(`Mã ứng viên chưa phân loại: ${sourceRows.filter(r => get(r, "identifier_candidate")).length}`);
   console.log(`Sản phẩm có cờ rà soát: ${reviewCount}`);
   console.log("DRY RUN: chưa ghi dữ liệu vào MariaDB.");
   if (!commit) {
@@ -198,7 +202,11 @@ async function main() {
     ["catalog_review_required", "Cần rà soát", false],
     ["catalog_source_confidence", "Độ tin cậy nguồn", false],
     ["catalog_review_note", "Ghi chú rà soát nội bộ", false],
-    ["catalog_search_keywords", "Từ khóa tìm kiếm", false]
+    ["catalog_search_keywords", "Từ khóa tìm kiếm", false],
+    ["catalog_candidate_identifier", "Mã định danh ứng viên", false],
+    ["catalog_source_review_flags", "Cờ rà soát nguồn", false],
+    ["catalog_source_decision_note", "Ghi chú quyết định nguồn", false],
+    ["catalog_display_interpretation", "Diễn giải tên hiển thị", false]
   ] as Array<[string, string, boolean]>) definitions.set(code, { name, filterable });
 
   const attributeIds = new Map<string, bigint>();
@@ -217,6 +225,9 @@ async function main() {
       { type: "SKU", value: product.internalSku || product.productId, primary: true }
     ];
     if (product.partNumber) values.push({ type: "PART_NUMBER", value: product.partNumber, primary: false });
+    const source = sourceByRowId.get(product.sourceRowId);
+    const candidate = source ? get(source, "identifier_candidate") : "";
+    if (candidate) values.push({ type: "OTHER", value: candidate, primary: false });
     identifiersByProduct.set(product.productId, values);
   }
   for (const row of identifierRows) {
@@ -294,6 +305,13 @@ async function main() {
         if (product.reviewRequired) pairs.push({ code: "catalog_review_required", value: product.reviewRequired });
         if (product.confidence) pairs.push({ code: "catalog_source_confidence", value: product.confidence });
         if (product.reviewNote) pairs.push({ code: "catalog_review_note", value: product.reviewNote });
+        const source = sourceByRowId.get(product.sourceRowId);
+        if (source) {
+          if (get(source, "review_flags")) pairs.push({ code: "catalog_source_review_flags", value: get(source, "review_flags") });
+          if (get(source, "decision_note")) pairs.push({ code: "catalog_source_decision_note", value: get(source, "decision_note") });
+          if (get(source, "display_interpretation")) pairs.push({ code: "catalog_display_interpretation", value: get(source, "display_interpretation") });
+          if (get(source, "identifier_candidate")) pairs.push({ code: "catalog_candidate_identifier", value: get(source, "identifier_candidate") });
+        }
         const keywords = keywordRows.filter(row => get(row, "product_id") === product.productId).map(row => get(row, "keyword")).filter(Boolean);
         if (keywords.length) pairs.push({ code: "catalog_search_keywords", value: [...new Set(keywords)].join("; ") });
 
