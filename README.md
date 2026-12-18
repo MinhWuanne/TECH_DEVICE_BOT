@@ -55,7 +55,7 @@ API health: http://localhost:3000/api/health
 
 Đặt file `TECH_DEVICE_BOT_Catalog_chuan_hoa_thiet_ke_day_du.xlsx` tại thư mục gốc dự án, cùng cấp với `package.json`.
 
-Workbook cần có các sheet: `SAN_PHAM_CHUAN`, `THUOC_TINH_SP`, `MA_DINH_DANH`, `TU_KHOA_TIM_KIEM`.
+Workbook cần có các sheet: `SAN_PHAM_CHUAN`, `THUOC_TINH_SP`, `MA_DINH_DANH`, `TU_KHOA_TIM_KIEM`, `NGUON_GOC`.
 
 ### Bước 1 – chạy thử, không ghi database
 
