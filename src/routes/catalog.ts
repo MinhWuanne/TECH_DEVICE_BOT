@@ -21,10 +21,12 @@ async function adminContext(request: any) {
 function toPublicProduct(product: any) {
   const price = product.product_prices;
   const publicPrice = price?.price_visibility === "PUBLIC" && price.price !== null;
+  const privateAttributeNames = new Set(["Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm"]);
   const attributes = (product.product_attribute_values ?? []).map((row: any) => ({
     name: row.product_attributes?.name,
     value: row.value_text ?? row.value_number ?? row.value_boolean
-  })).filter((row: any) => row.name && row.value !== null && row.value !== undefined && String(row.value).trim());
+  })).filter((row: any) => row.name && !privateAttributeNames.has(row.name)
+    && row.value !== null && row.value !== undefined && String(row.value).trim());
   const identifiers = (product.product_identifiers ?? [])
     .filter((row: any) => ["PART_NUMBER", "MPN", "EAN", "UPC"].includes(row.identifier_type))
     .map((row: any) => ({ type: row.identifier_type, value: row.identifier_value }));
