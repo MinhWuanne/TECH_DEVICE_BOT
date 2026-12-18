@@ -58,7 +58,7 @@ function findBrandAtStart(text: string): string | undefined {
 
 function detectBrandCandidate(name: string, family: string): { brand?: string; source?: string } {
   const normalizedName = normalize(name);
-  const explicit = name.match(/(?:nh[aà]\s*sx|nh[aã]n hi[eệ]u|h[aã]ng sx|manufacturer|brand)\s*[:：]?\s*(.{1,100})/i)?.[1];
+  const explicit = name.match(/(?:nh[aà]\s*sx|nh[aã]n hi[eệ]u|h[aã]ng sx|hi[eệ]u|manufacturer|brand)\s*[:：]?\s*(.{1,100})/i)?.[1];
   if (explicit) {
     const brand = findBrandAtStart(explicit);
     if (brand) return { brand, source: "EXPLICIT_MANUFACTURER_LABEL" };
