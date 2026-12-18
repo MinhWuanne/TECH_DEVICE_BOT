@@ -21,7 +21,7 @@ async function adminContext(request: any) {
 function toPublicProduct(product: any) {
   const price = product.product_prices;
   const publicPrice = price?.price_visibility === "PUBLIC" && price.price !== null;
-  const privateAttributeNames = new Set(["Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm"]);
+  const privateAttributeNames = new Set(["Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị"]);
   const attributes = (product.product_attribute_values ?? []).map((row: any) => ({
     name: row.product_attributes?.name,
     value: row.value_text ?? row.value_number ?? row.value_boolean
