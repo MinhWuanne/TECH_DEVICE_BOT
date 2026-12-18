@@ -128,7 +128,7 @@ export function createAdminBot() {
       const value = item.value_text ?? item.value_number ?? item.value_boolean;
       return value === null || value === undefined ? "" : `- ${item.product_attributes.name}: ${value}`;
     }).filter(Boolean).join("\n");
-    const price = product.product_prices;
+    const price = product.product_prices as { price_visibility?: string; price?: unknown } | null;
     const priceText = price?.price === null || price?.price === undefined ? "Chưa có số tiền" : money(price.price);
     const message = [
       `#${product.id} · ${product.name}`,
