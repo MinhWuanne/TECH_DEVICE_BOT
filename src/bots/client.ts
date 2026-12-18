@@ -151,13 +151,13 @@ export function createClientBot() {
 
   async function showCategories(ctx: any) {
     const categories = await listCategories();
-    const roots = categories.filter(category => !category.parent_id && category.categories?.length);
+    const roots = categories.filter(category => !category.parent_id && category.other_categories?.length);
     const buttons = roots.slice(0, 40).map(category => {
-      const count = category.categories.reduce((sum: number, child: any) => sum + child._count.products, 0);
+      const count = category.other_categories.reduce((sum: number, child: any) => sum + child._count.products, 0);
       return [Markup.button.callback(`${category.name} · ${count}`, `catgroup:${category.id}`)];
     });
     // Compatibility: also show any legacy top-level category that has products directly.
-    categories.filter(category => !category.parent_id && !category.categories?.length && category._count.products > 0)
+    categories.filter(category => !category.parent_id && !category.other_categories?.length && category._count.products > 0)
       .slice(0, Math.max(0, 40 - buttons.length))
       .forEach(category => buttons.push([Markup.button.callback(`${category.name} · ${category._count.products}`, `cat:${category.id}`)]));
     buttons.push([Markup.button.callback("⌂ Trang chủ", "menu:home")]);
@@ -282,7 +282,7 @@ export function createClientBot() {
     const categories = await listCategories();
     const parent = categories.find(category => category.id === BigInt(ctx.match[1]));
     if (!parent) return sendOrEdit(ctx, "Không tìm thấy nhóm danh mục.", mainMenu());
-    const children = (parent.categories ?? []).filter((child: any) => child._count.products > 0);
+    const children = (parent.other_categories ?? []).filter((child: any) => child._count.products > 0);
     const buttons = children.map((child: any) => [
       Markup.button.callback(`${child.name} · ${child._count.products}`, `cat:${child.id}`)
     ]);
