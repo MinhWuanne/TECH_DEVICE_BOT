@@ -10,7 +10,7 @@ export async function listCategories() {
   return prisma.categories.findMany({
     where: { is_active: true },
     orderBy: [{ sort_order: "asc" }, { name: "asc" }],
-    include: { categories: true, _count: { select: { products: { where: { deleted_at: null, status: "ACTIVE" } } } } }
+    include: { categories: true, other_categories: { where: { is_active: true }, include: { _count: { select: { products: { where: { deleted_at: null, status: "ACTIVE" } } } } } }, _count: { select: { products: { where: { deleted_at: null, status: "ACTIVE" } } } } }
   });
 }
 
