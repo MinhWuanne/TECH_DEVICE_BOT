@@ -20,13 +20,22 @@ export function createAdminBot() {
     return next();
   });
 
-  bot.start(ctx => ctx.reply(
-    "TECH DEVICE ADMIN\n\n/categories - Danh sách danh mục\n/brands - Danh sách thương hiệu\n/products [từ khóa] - Tìm sản phẩm\n/addcategory Tên danh mục\n/addbrand Tên thương hiệu\n/addproduct ID_DANHMUC | Tên | Model | Part Number\n/price ID | HIDDEN/PUBLIC/ON_REQUEST | Giá\n/stock ID | IMPORT/EXPORT/ADJUSTMENT/RETURN/DAMAGE | Số lượng | Ghi chú
-/product ID - Chi tiết sản phẩm
-/status ID | DRAFT/ACTIVE/INACTIVE/OUT_OF_STOCK/DISCONTINUED
-/quotes - Yêu cầu báo giá chờ xử lý
-/audit - Nhật ký quản trị"
-  ));
+  bot.start(ctx => ctx.reply([
+    "TECH DEVICE ADMIN",
+    "",
+    "/categories - Danh sách danh mục",
+    "/brands - Danh sách thương hiệu",
+    "/products [từ khóa] - Tìm sản phẩm",
+    "/product ID - Chi tiết sản phẩm",
+    "/addcategory Tên danh mục",
+    "/addbrand Tên thương hiệu",
+    "/addproduct ID_DANHMUC | Tên | Model | Part Number",
+    "/price ID | HIDDEN/PUBLIC/ON_REQUEST | Giá",
+    "/stock ID | IMPORT/EXPORT/ADJUSTMENT/RETURN/DAMAGE | Số lượng | Ghi chú",
+    "/status ID | DRAFT/ACTIVE/INACTIVE/OUT_OF_STOCK/DISCONTINUED",
+    "/quotes - Yêu cầu báo giá chờ xử lý",
+    "/audit - Nhật ký quản trị"
+  ].join("\n")));
 
   bot.command("categories", async ctx => {
     const { listCategories } = await import("../services/catalog");
@@ -114,11 +123,11 @@ export function createAdminBot() {
     if (!/^\d+$/.test(id)) return ctx.reply("Cú pháp: /product ID");
     const product = await getProduct(BigInt(id));
     if (!product) return ctx.reply("Không tìm thấy sản phẩm.");
-    const identifiers = product.product_identifiers.map((item: any) => `- ${item.identifier_type}: ${item.identifier_value}`).join("\\n");
+    const identifiers = product.product_identifiers.map((item: any) => `- ${item.identifier_type}: ${item.identifier_value}`).join("\n");
     const attributes = product.product_attribute_values.map((item: any) => {
       const value = item.value_text ?? item.value_number ?? item.value_boolean;
       return value === null || value === undefined ? "" : `- ${item.product_attributes.name}: ${value}`;
-    }).filter(Boolean).join("\\n");
+    }).filter(Boolean).join("\n");
     const price = product.product_prices;
     const priceText = price?.price === null || price?.price === undefined ? "Chưa có số tiền" : money(price.price);
     const message = [
@@ -138,7 +147,7 @@ export function createAdminBot() {
       "",
       "MÔ TẢ NGUỒN",
       String(product.description ?? "Chưa có").slice(0, 900)
-    ].join("\\n");
+    ].join("\n");
     return ctx.reply(message.slice(0, 3900));
   });
 
@@ -164,9 +173,9 @@ export function createAdminBot() {
     if (!rows.length) return ctx.reply("Không có yêu cầu báo giá đang chờ.");
     const message = rows.map((row, index) => {
       const items = row.quote_request_items.map(item => `${item.product_name_snapshot} × ${item.quantity}`).join("; ");
-      return `${index + 1}. ${row.quote_code} · ${row.customers.full_name ?? row.customer_name ?? "Khách hàng"}\\n${items}\\nLiên hệ: ${row.customer_phone ?? row.customers.phone ?? "Chưa có"}\\nNội dung: ${row.message ?? "—"}`;
-    }).join("\\n\\n────────────\\n\\n");
-    return ctx.reply(`YÊU CẦU BÁO GIÁ CHỜ XỬ LÝ (tối đa 10)\\n\\n${message.slice(0, 3600)}`);
+      return `${index + 1}. ${row.quote_code} · ${row.customers.full_name ?? row.customer_name ?? "Khách hàng"}\n${items}\nLiên hệ: ${row.customer_phone ?? row.customers.phone ?? "Chưa có"}\nNội dung: ${row.message ?? "—"}`;
+    }).join("\n\n────────────\n\n");
+    return ctx.reply(`YÊU CẦU BÁO GIÁ CHỜ XỬ LÝ (tối đa 10)\n\n${message.slice(0, 3600)}`);
   });
 
   bot.command("audit", async ctx => {
@@ -177,9 +186,9 @@ export function createAdminBot() {
     });
     if (!rows.length) return ctx.reply("Chưa có nhật ký quản trị.");
     const message = rows.map((row, index) =>
-      `${index + 1}. ${row.action} · ${row.entity_type} #${row.entity_id ?? "—"}\\nAdmin: ${row.app_admins?.full_name ?? row.app_admins?.username ?? "System"}\\n${row.description ?? "—"}\\n${row.created_at.toLocaleString("vi-VN")}`
-    ).join("\\n\\n");
-    return ctx.reply(`NHẬT KÝ QUẢN TRỊ MỚI NHẤT\\n\\n${message.slice(0, 3600)}`);
+      `${index + 1}. ${row.action} · ${row.entity_type} #${row.entity_id ?? "—"}\nAdmin: ${row.app_admins?.full_name ?? row.app_admins?.username ?? "System"}\n${row.description ?? "—"}\n${row.created_at.toLocaleString("vi-VN")}`
+    ).join("\n\n");
+    return ctx.reply(`NHẬT KÝ QUẢN TRỊ MỚI NHẤT\n\n${message.slice(0, 3600)}`);
   });
 
   bot.catch(async (error, ctx) => {
