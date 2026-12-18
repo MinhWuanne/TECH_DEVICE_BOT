@@ -12,7 +12,7 @@ const commit = args.includes("--commit");
 type Row = Record<string, string>;
 type Product = {
   productId: string; sourceRowId: number; name: string; originalName: string;
-  category: string; family: string; brand?: string; manufacturer?: string;
+  category: string; family: string; brand?: string; brandSource?: string; manufacturer?: string;
   model?: string; partNumber?: string; internalSku?: string; shortDescription?: string;
   condition: string; warrantyMonths?: number; warrantyText?: string; stock: number;
   price?: number; currency: string; priceVisibility: "PUBLIC" | "HIDDEN" | "ON_REQUEST";
@@ -30,6 +30,71 @@ const num = (value: string) => {
   const parsed = Number(value.replace(/,/g, ""));
   return Number.isFinite(parsed) ? parsed : undefined;
 };
+
+
+const knownBrands = [
+  "Western Digital", "WatchGuard", "Fuji Xerox", "Cool Storm", "SK hynix",
+  "HPE", "Dell", "Lenovo", "ASUS", "Acer", "MSI", "IBM", "EMC", "NetApp",
+  "Cisco", "APC", "D-Link", "Fujitsu", "Samsung", "Seagate", "Hiksemi",
+  "Lexar", "Kingston", "Crucial", "Micron", "Broadcom", "Leadtek", "NVIDIA",
+  "Intel", "AMD", "Microsoft", "Autodesk", "Adobe", "Corel", "SketchUp",
+  "VMware", "Veeam", "V-Color", "Apacer", "Toshiba", "Kioxia", "SanDisk",
+  "Transcend", "HP", "Hynix"
+].sort((a, b) => b.length - a.length);
+
+function findBrandAtStart(text: string): string | undefined {
+  const normalized = normalize(text);
+  for (const brand of knownBrands) {
+    const token = normalize(brand);
+    if (normalized === token || normalized.startsWith(token + " ")) {
+      if (brand === "HP" && normalized.startsWith("hpe ")) continue;
+      return brand === "Hynix" ? "SK hynix" : brand;
+    }
+  }
+  return undefined;
+}
+
+function detectBrandCandidate(name: string, family: string): { brand?: string; source?: string } {
+  const normalizedName = normalize(name);
+  const explicit = name.match(/(?:nh[aà]\s*sx|nh[aã]n hi[eệ]u|h[aã]ng sx|manufacturer|brand)\s*[:：]?\s*(.{1,100})/i)?.[1];
+  if (explicit) {
+    const brand = findBrandAtStart(explicit);
+    if (brand) return { brand, source: "EXPLICIT_MANUFACTURER_LABEL" };
+  }
+
+  const direct = findBrandAtStart(name);
+  if (direct) return { brand: direct, source: "PRODUCT_NAME_PREFIX" };
+
+  const prefixes = [
+    "o dia cung gan trong", "o dia cung", "o cung gan trong", "o cung",
+    "bo nho trong", "bo nho may tinh", "thanh ram", "ram",
+    "card man hinh", "card do hoa", "card hba", "card mang", "card",
+    "bo nguon", "bo luu dien", "ups", "may chu", "may tinh xach tay",
+    "may tinh de ban", "may tram", "laptop", "notebook",
+    "thiet bi chuyen mach", "switch", "may in", "man hinh", "tan nhiet",
+    "bo vi xu ly", "cpu"
+  ];
+  for (const prefix of prefixes.sort((a, b) => b.length - a.length)) {
+    if (normalizedName.startsWith(prefix + " ")) {
+      const remainder = normalizedName.slice(prefix.length).trim();
+      const brand = findBrandAtStart(remainder);
+      if (brand) return { brand, source: "PRODUCT_TYPE_PREFIX" };
+    }
+  }
+
+  const normalizedFamily = normalize(family);
+  if (/\bcpu\b|bo vi xu ly|processor/.test(normalizedFamily)) {
+    const cpuBrand = findBrandAtStart(name);
+    if (cpuBrand && ["Intel", "AMD"].includes(cpuBrand)) return { brand: cpuBrand, source: "CPU_VENDOR_PREFIX" };
+  }
+
+  if (/phan mem|license|software/.test(normalizedFamily)) {
+    if (/windows|sql server|microsoft office|\boffice\b/i.test(name)) return { brand: "Microsoft", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/autocad|revit|inventor|3ds max/i.test(name)) return { brand: "Autodesk", source: "SOFTWARE_PUBLISHER_RULE" };
+    if (/photoshop|acrobat|creative cloud/i.test(name)) return { brand: "Adobe", source: "SOFTWARE_PUBLISHER_RULE" };
+  }
+  return {};
+}
 
 function readSheet(sheet: ExcelJS.Worksheet): Row[] {
   const headers = new Map<number, string>();
@@ -71,12 +136,15 @@ function parseProducts(rows: Row[]): Product[] {
       ? visibilityRaw : "ON_REQUEST") as Product["priceVisibility"];
     const stock = num(get(row, "stock_quantity")) ?? 0;
     if (!Number.isInteger(stock) || stock < 0) throw new Error(`Tồn kho không hợp lệ: ${productId}`);
+    const family = get(row, "product_family") || "Sản phẩm khác";
+    const brandCandidate = detectBrandCandidate(get(row, "product_name_original") || name, family);
     products.push({
       productId, sourceRowId, name: name.slice(0, 300),
       originalName: get(row, "product_name_original") || name,
       category: get(row, "category_l1") || "Sản phẩm khác",
-      family: get(row, "product_family") || "Sản phẩm khác",
-      brand: get(row, "brand") || undefined,
+      family,
+      brand: get(row, "brand") || get(row, "manufacturer") || brandCandidate.brand,
+      brandSource: get(row, "brand") || get(row, "manufacturer") ? "WORKBOOK_FIELD" : brandCandidate.source,
       manufacturer: get(row, "manufacturer") || undefined,
       model: get(row, "model") || undefined,
       partNumber: get(row, "part_number_primary") || undefined,
@@ -206,7 +274,8 @@ async function main() {
     ["catalog_candidate_identifier", "Mã định danh ứng viên", false],
     ["catalog_source_review_flags", "Cờ rà soát nguồn", false],
     ["catalog_source_decision_note", "Ghi chú quyết định nguồn", false],
-    ["catalog_display_interpretation", "Diễn giải tên hiển thị", false]
+    ["catalog_display_interpretation", "Diễn giải tên hiển thị", false],
+    ["catalog_brand_detection_source", "Nguồn nhận diện thương hiệu", false]
   ] as Array<[string, string, boolean]>) definitions.set(code, { name, filterable });
 
   const attributeIds = new Map<string, bigint>();
@@ -298,6 +367,7 @@ async function main() {
           { code: "catalog_condition", value: product.condition },
           { code: "catalog_product_family", value: product.family }
         );
+        if (product.brandSource) pairs.push({ code: "catalog_brand_detection_source", value: product.brandSource });
         if (product.warrantyText || product.warrantyMonths !== undefined) {
           pairs.push({ code: "catalog_warranty", value: product.warrantyText || `${product.warrantyMonths} tháng` });
         }
