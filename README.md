@@ -107,6 +107,10 @@ Tạo hai bot riêng bằng @BotFather:
 - `/categories`
 - `/brands`
 - `/products [từ khóa]`
+- `/product ID`
+- `/status ID | DRAFT/ACTIVE/INACTIVE/OUT_OF_STOCK/DISCONTINUED`
+- `/quotes`
+- `/audit`
 - `/addcategory Tên danh mục`
 - `/addbrand Tên thương hiệu`
 - `/addproduct ID_DANHMUC | Tên | Model | Part Number`
