@@ -77,8 +77,20 @@ function productCard(product: any, index: number) {
     }
   }
   const priority = priorities.find(([pattern]) => pattern.test(category))?.[1] ?? [];
+  const semanticScore = (name: string) => {
+    const value = name.toLocaleLowerCase("vi");
+    if (/dung lượng|capacity|size/.test(value)) return 100;
+    if (/giao tiếp|interface|kết nối|connector|bus/.test(value)) return 90;
+    if (/chuẩn|type|loại|phiên bản|version/.test(value)) return 80;
+    if (/tốc độ|speed|frequency|bus|băng thông/.test(value)) return 70;
+    if (/công suất|power|watt/.test(value)) return 65;
+    if (/model|dòng sản phẩm|series/.test(value)) return 60;
+    if (/form factor|kích thước|định dạng/.test(value)) return 50;
+    return 0;
+  };
   const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm", "Mã định danh ứng viên", "Cờ rà soát nguồn", "Ghi chú quyết định nguồn", "Diễn giải tên hiển thị", "Nguồn nhận diện thương hiệu"]);
-  const orderedNames = [...priority, ...[...values.keys()].filter(name => !priority.includes(name))];
+  const semanticNames = [...values.keys()].sort((a, b) => semanticScore(b) - semanticScore(a));
+  const orderedNames = [...new Set([...priority, ...semanticNames])];
   const specs = orderedNames.filter(name => values.has(name) && !hidden.has(name)).slice(0, 4)
     .map(name => `${name}: ${values.get(name)}${reviewAttributes.has(name) ? " ⚠️" : ""}`);
   const partNumber = (product.product_identifiers ?? [])
