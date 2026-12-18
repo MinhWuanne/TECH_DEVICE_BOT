@@ -56,15 +56,15 @@ function productCard(product: any, index: number) {
   const family = String((product.product_attribute_values ?? []).find((row: any) => row.product_attributes?.name === "Họ sản phẩm")?.value_text ?? "");
   const category = `${product.categories?.name ?? ""} ${family}`.toLocaleLowerCase("vi");
   const priorities: Array<[RegExp, string[]]> = [
-    [/lưu trữ|storage|ssd|hdd/, ["Dung lượng", "Loại ổ", "Chuẩn kết nối", "Tốc độ giao tiếp", "Kích thước / Form Factor", "Phân loại sử dụng", "RPM", "DWPD"]],
-    [/bộ nhớ|ram|memory/, ["Dung lượng", "Chuẩn bộ nhớ", "Bus", "Loại bộ nhớ", "ECC", "Rank", "Form Factor"]],
-    [/vi xử lý|cpu|processor/, ["Model CPU", "Socket", "Số nhân", "Số luồng", "Xung nhịp", "Cache", "TDP"]],
-    [/card mở rộng|gpu|đồ họa/, ["Model GPU", "Dung lượng VRAM", "Loại bộ nhớ", "Bus bộ nhớ", "Chuẩn PCIe", "Giao tiếp"]],
-    [/mạng|network/, ["Loại thiết bị", "Số cổng", "Tốc độ", "Chuẩn kết nối", "Giao tiếp", "PoE"]],
-    [/nguồn|ups/, ["Công suất", "Điện áp đầu vào", "Hiệu suất", "Loại nguồn", "Công nghệ UPS"]],
-    [/máy chủ|server|máy tính/, ["Model", "CPU", "RAM", "Dung lượng lưu trữ", "RAID", "Nguồn", "Form Factor"]],
-    [/phần mềm|bản quyền|software/, ["Phiên bản", "Edition", "Loại license", "Thời hạn", "Ngôn ngữ", "Nền tảng"]],
-    [/ngoại vi|máy in|scanner|màn hình/, ["Công nghệ", "Độ phân giải", "Tốc độ in", "Kích thước", "Chuẩn kết nối"]]
+    [/lưu trữ|storage|ssd|hdd/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/bộ nhớ|ram|memory/, ["Dung lượng", "Chuẩn RAM", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/vi xử lý|cpu|processor/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Dung lượng"]],
+    [/card mở rộng|gpu|đồ họa/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/mạng|network/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/nguồn|ups|psu/, ["Tốc độ / công suất", "Giao tiếp / chuẩn", "Kích thước / form factor"]],
+    [/máy chủ|server|máy tính/, ["Dung lượng", "Chuẩn RAM", "Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]],
+    [/phần mềm|bản quyền|software|license/, ["Dung lượng", "Giao tiếp / chuẩn", "Tốc độ / công suất"]],
+    [/ngoại vi|máy in|scanner|màn hình|printer|monitor|peripheral/, ["Giao tiếp / chuẩn", "Tốc độ / công suất", "Kích thước / form factor"]]
   ];
   const values = new Map<string, string>();
   const reviewAttributes = new Set<string>();
