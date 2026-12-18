@@ -43,22 +43,39 @@ function stockOf(product: any) {
 }
 
 function productCard(product: any, index: number) {
-  const preferred = ["Dung lượng", "Chuẩn kết nối", "Tốc độ", "Phân loại sử dụng", "Kích thước / Form Factor", "Chuẩn bộ nhớ", "Loại bộ nhớ", "Tốc độ mạng"];
+  const category = String(product.categories?.name ?? "").toLocaleLowerCase("vi");
+  const priorities: Array<[RegExp, string[]]> = [
+    [/lưu trữ|storage|ssd|hdd/, ["Dung lượng", "Loại ổ", "Chuẩn kết nối", "Tốc độ giao tiếp", "Kích thước / Form Factor", "Phân loại sử dụng", "RPM", "DWPD"]],
+    [/bộ nhớ|ram|memory/, ["Dung lượng", "Chuẩn bộ nhớ", "Bus", "Loại bộ nhớ", "ECC", "Rank", "Form Factor"]],
+    [/vi xử lý|cpu|processor/, ["Model CPU", "Socket", "Số nhân", "Số luồng", "Xung nhịp", "Cache", "TDP"]],
+    [/card mở rộng|gpu|đồ họa/, ["Model GPU", "Dung lượng VRAM", "Loại bộ nhớ", "Bus bộ nhớ", "Chuẩn PCIe", "Giao tiếp"]],
+    [/mạng|network/, ["Loại thiết bị", "Số cổng", "Tốc độ", "Chuẩn kết nối", "Giao tiếp", "PoE"]],
+    [/nguồn|ups/, ["Công suất", "Điện áp đầu vào", "Hiệu suất", "Loại nguồn", "Công nghệ UPS"]],
+    [/máy chủ|server|máy tính/, ["Model", "CPU", "RAM", "Dung lượng lưu trữ", "RAID", "Nguồn", "Form Factor"]],
+    [/phần mềm|bản quyền|software/, ["Phiên bản", "Edition", "Loại license", "Thời hạn", "Ngôn ngữ", "Nền tảng"]],
+    [/ngoại vi|máy in|scanner|màn hình/, ["Công nghệ", "Độ phân giải", "Tốc độ in", "Kích thước", "Chuẩn kết nối"]]
+  ];
   const values = new Map<string, string>();
   for (const row of product.product_attribute_values ?? []) {
     const name = row.product_attributes?.name;
     const value = row.value_text ?? row.value_number ?? row.value_boolean;
     if (name && value !== null && value !== undefined && String(value).trim()) values.set(name, String(value));
   }
-  const specs = preferred.filter(name => values.has(name)).slice(0, 4)
+  const priority = priorities.find(([pattern]) => pattern.test(category))?.[1] ?? [];
+  const hidden = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Mô tả gốc", "Ghi chú"]);
+  const orderedNames = [...priority, ...values.keys().filter(name => !priority.includes(name))];
+  const specs = orderedNames.filter(name => values.has(name) && !hidden.has(name)).slice(0, 4)
     .map(name => `${name}: ${values.get(name)}`);
+  const partNumber = (product.product_identifiers ?? [])
+    .find((item: any) => item.identifier_type === "PART_NUMBER")?.identifier_value;
   const lines = [
     `<b>${index + 1}. ${escapeHtml(String(product.name).slice(0, 175))}</b>`,
     `<i>${escapeHtml(product.brands?.name || "Đang cập nhật thương hiệu")} · ${escapeHtml(product.categories?.name || "Sản phẩm khác")}</i>`,
+    ...(partNumber ? [`Mã P/N: <code>${escapeHtml(partNumber)}</code>`] : []),
     ...(specs.length ? [`⚙️ ${escapeHtml(specs.join(" · "))}`] : []),
     `📦 Tồn kho: <b>${stockOf(product)}</b> · Giá: <b>${escapeHtml(priceLabel(product))}</b>`
   ];
-  return lines.join("\n");
+  return lines.join("\\n");
 }
 
 function resultKeyboard(items: any[], page: number, pages: number, hasFilters: boolean) {
