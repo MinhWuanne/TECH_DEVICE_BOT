@@ -326,7 +326,7 @@ export function createClientBot() {
     }
     const partNumber = product.product_identifiers.find((row: any) => row.identifier_type === "PART_NUMBER")?.identifier_value;
     const sku = product.product_identifiers.find((row: any) => row.identifier_type === "SKU")?.identifier_value;
-    const hiddenAttributes = new Set(["Cam kết", "Loại sản phẩm", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm"]);
+    const hiddenAttributes = new Set(["Tình trạng", "Cam kết", "Loại sản phẩm", "Từ khóa tìm kiếm", "Trạng thái chuẩn hóa", "Cần rà soát", "Độ tin cậy nguồn", "Ghi chú rà soát nội bộ", "Họ sản phẩm"]);
     const attributes = [...attributeMap.entries()]
       .filter(([name]) => !hiddenAttributes.has(name))
       .map(([name, value]) => `• ${escapeHtml(name)}: ${escapeHtml(value)}`)
